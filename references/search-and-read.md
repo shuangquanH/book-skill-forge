@@ -122,7 +122,7 @@
    - `$SKILLS_HOME/<skill_name>/cheatsheet.md`（决策规则、权衡、阈值、信号，最多 1,200 tokens）
 2. **覆盖率与 provenance 元数据（契约 D）：**
    - 计算 `coverage = build_coverage_report(session)`（得出 `chapters_total`、`chapters_done`、`chapters_incomplete`、`chapters_failed`、`missing_sections`、`truncated_sections`、取值于 `{"complete", "partial", "degraded"}` 的 `completeness_status`，以及 `warnings`）。
-   - 计算 `provenance = build_remote_provenance(candidate, session, policy, coverage=coverage)`（保证不含原始正文；`storage_mode="incremental_ephemeral_no_full_text"`）。
+   - 计算 `provenance = build_remote_provenance(candidate, session, policy, coverage=coverage)`（确保不含原始正文；`storage_mode="incremental_ephemeral_no_full_text"`）。
    - 用 `render_provenance_markdown(provenance)`（以及 `format_coverage_summary(coverage)`）渲染 Markdown。
 3. **主 `SKILL.md`（步骤 9）：** 在 4,000-token 预算内生成 `$SKILLS_HOME/<skill_name>/SKILL.md`，包含核心框架与心智模型、章节索引、主题索引、配套文件（**不要**添加 `full_text.txt` 行，因为模式 2 不存储原始书籍文件），以及包含渲染后的 `render_provenance_markdown(provenance)` 区块的 `## Scope & Limits`。
 4. **安全性与 skill 验证扫描（步骤 9.5）：**

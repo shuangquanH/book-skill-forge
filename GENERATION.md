@@ -277,9 +277,9 @@ if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
   PYTHON_BIN="python"
 fi
 
-Remove **the work directory this run actually used** — the `Workdir ->` path from the
-extraction output, which is also stored as `workdir` in `metadata.json`. Never delete a
-directory you did not create: another extraction may be running beside yours.
+```
+
+请移除本次运行实际使用的**工作目录**——即提取输出中的 `Workdir ->` 路径，该路径也记录在 `metadata.json` 的 `workdir` 字段中。切勿删除并非你创建的目录：可能另有提取任务正在并行运行。
 
 ```bash
 # WORKDIR is the path this run reported; quote it in case of spaces.
@@ -333,7 +333,7 @@ PY
 想放到别处？  mv ~/.agents/skills/<skill_name> <dest_root>/<skill_name> \
                    && ln -sfn <dest_root>/<skill_name> ~/.claude/skills/<skill_name>
 
-每个文件都提示授权？这是宿主对工作目录之外写入的限制。说“保存在这个项目中”并重新运行，即可写入项目内部。
+每个文件都提示权限确认？这是宿主对工作目录之外写入的限制。说“保存在这个项目中”并重新运行，即可写入项目内部。
 
 重新加载（如果你的 agent 不自动检测新 skill）：
   GitHub Copilot CLI:  /skills reload
@@ -356,7 +356,7 @@ PY
 - 宿主私有根目录（包括 Hermes Agent）→ `mv <src_root>/<skill_name> <dest_root>/<skill_name>`
 - 项目本地根目录 → `mv <project_root>/<skill_name> <dest_root>/<skill_name>`
 
-“每个文件都提示授权？”这一行是对限制工作目录之外写入的宿主的回答（任何个人范围根目录都在 cwd 之外）：目标位置已在上面公布，一行修复方案——重新运行时请求项目本地根目录——就在旁边。仅对个人范围安装保留该行；当用户已选择项目本地时删除它。
+“每个文件都提示权限确认？”这一行是对限制工作目录之外写入的宿主的回答（任何个人范围根目录都在 cwd 之外）：目标位置已在上面公布，一行修复方案——重新运行时请求项目本地根目录——就在旁边。仅对个人范围安装保留该行；当用户已选择项目本地时删除它。
 
 ---
 

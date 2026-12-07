@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "book-skill-forge"
-version = "2.1.0"
+version = "1.0.1"
 description = "将书籍与文档转换为结构化、按需调用的 agent skill。"
 readme = "README.md"
 requires-python = ">=3.9"

@@ -5,7 +5,7 @@ display_name_en: Book to Skill Forge
 description: 将书籍与文档转换为结构化 agent skill；支持本地 PDF/EPUB/DOCX/HTML/TXT/RTF/MOBI 文件以及远程 MCP 书搜，提取框架、心智模型、原则、技巧与反模式。当用户想把书籍或文档转成可供 agent 按需加载的技能时使用。
 description_zh: 将书籍与文档转换为结构化 agent skill；支持本地 PDF/EPUB/DOCX/HTML/TXT/RTF/MOBI 文件以及远程 MCP 书搜，提取框架、心智模型、原则、技巧与反模式。当用户想把书籍或文档转成可供 agent 按需加载的技能时使用。
 description_en: Converts books and documents into structured agent skills from local files (PDF, EPUB, DOCX, HTML, TXT, RTF, MOBI) and remote MCP book search, extracting frameworks, mental models, principles, techniques, and anti-patterns. Use when turning a book or document into an on-demand skill for an agent.
-version: 1.0.0
+version: 1.0.1
 author: shuangquanH
 ---
 
