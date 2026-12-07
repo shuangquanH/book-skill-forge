@@ -1,4 +1,4 @@
-"""Offline provider policy and access/copyright confirmation gate for remote MCP workflows."""
+"""面向远端 MCP 工作流的离线提供方策略与访问/版权确认门禁。"""
 
 from __future__ import annotations
 
@@ -159,7 +159,7 @@ def _validate_and_normalize_policy(policy: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_policy(config_override: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Load remote provider policy from defaults, optional env JSON/file, and override dict."""
+    """从默认值、可选的环境变量 JSON/文件及覆盖字典中加载远端提供方策略。"""
     if config_override is not None and not isinstance(config_override, dict):
         raise ValueError(f"config_override must be a dict or None, got {type(config_override).__name__}")
 
@@ -171,10 +171,10 @@ def load_policy(config_override: dict[str, Any] | None = None) -> dict[str, Any]
 
 
 def check_provider_allowed(provider: str, policy: dict[str, Any]) -> tuple[bool, str]:
-    """Check whether a remote MCP provider is allowed by policy.
+    """检查某个远端 MCP 提供方是否被策略允许。
 
-    `blocked_providers` takes precedence over `enabled_providers`.
-    `"*"` in `enabled_providers` permits any non-blocked provider.
+    `blocked_providers` 优先于 `enabled_providers`。
+    `enabled_providers` 中的 `"*"` 允许任何未被阻止的提供方。
     """
     if not isinstance(policy, dict):
         raise ValueError(f"policy must be a dict, got {type(policy).__name__}")
@@ -230,7 +230,7 @@ def _format_identifiers(identifiers: Any) -> tuple[str, str]:
 
 
 def build_access_copyright_notice(candidate: dict[str, Any], policy: dict[str, Any]) -> str:
-    """Build the access, copyright, and temporary-cache notice for a candidate work."""
+    """为某个候选作品生成访问、版权与临时缓存提示。"""
     if not isinstance(candidate, dict):
         raise ValueError(f"candidate must be a dict, got {type(candidate).__name__}")
     if not isinstance(policy, dict):
@@ -280,7 +280,7 @@ def build_access_copyright_notice(candidate: dict[str, Any], policy: dict[str, A
 
 
 def verify_user_confirmation(reply: str, candidate: dict[str, Any], policy: dict[str, Any]) -> bool:
-    """Verify explicit affirmative user consent and that the candidate provider is allowed."""
+    """验证用户已明确表示同意，且候选作品的提供方被允许。"""
     if not isinstance(candidate, dict) or not isinstance(policy, dict):
         return False
 
@@ -314,11 +314,11 @@ def verify_user_confirmation(reply: str, candidate: dict[str, Any], policy: dict
 
 
 def resolve_publish_visibility(requested: str | None, policy: dict[str, Any]) -> str:
-    """Resolve repository publish visibility, strictly locking to 'private' by default.
+    """解析仓库发布可见性，默认严格锁定为 'private'。
 
-    Returns 'public' ONLY when policy['allow_public_publish'] is True AND
-    `requested` is the bare word 'public' (ignoring surrounding whitespace/case/punctuation,
-    excluding '?'). All other inputs strictly return 'private'.
+    仅当 policy['allow_public_publish'] 为 True，且 `requested` 恰好是 'public'
+    一词时（忽略首尾空白/大小写/标点，但不接受 '?'），才返回 'public'。
+    其他所有输入一律返回 'private'。
     """
     if not isinstance(policy, dict) or policy.get("allow_public_publish") is not True:
         return "private"

@@ -7,7 +7,7 @@ from book_to_skill.exceptions import ExtractionError
 
 
 def _docx_inline_text(elem, *, paragraph_boundaries: bool = False) -> str:
-    """Rebuild text runs without dropping explicit DOCX separators."""
+    """重建文本片段，不丢弃 DOCX 的显式分隔符。"""
     ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     text_parts: list[str] = []
     seen_paragraph = False
@@ -26,26 +26,23 @@ def _docx_inline_text(elem, *, paragraph_boundaries: bool = False) -> str:
 
 
 def extract_docx_with_python_docx(docx_path: str) -> str | None:
-    # Called unconditionally (not just via extract_docx()) so this function is
-    # self-defending when invoked directly WITH python-docx installed:
-    # raises ExtractionError on DOCTYPE/ENTITY declarations before
-    # python-docx ever opens the archive. If python-docx is NOT installed,
-    # this returns None without validating at all -- a parser that isn't
-    # installed parses nothing, so skipping the scan gives up no safety
-    # (nothing gets extracted, malicious or not), and it avoids paying the
-    # full archive scan on every extract_docx() call in the (default,
-    # stdlib-only) case where this parser never even runs. A caller that
-    # invokes this function directly and needs a validation guarantee
-    # regardless of python-docx's availability should use
-    # extract_docx_with_zipfile() or call validate_docx_xml_safety() itself.
+    # 无条件调用（不仅经由 extract_docx()），使本函数在直接调用且已安装
+    # python-docx 时具备自防御能力：在 python-docx 打开归档之前，
+    # 遇到 DOCTYPE/ENTITY 声明即抛出 ExtractionError。
+    # 若未安装 python-docx，则完全不校验即返回 None——未安装的解析器
+    # 不解析任何内容，跳过扫描不会牺牲安全性（无论恶意与否都不会被提取），
+    # 同时避免在（默认的、仅标准库的）本解析器根本不运行的情形下，
+    # 每次 extract_docx() 调用都承担整包扫描开销。直接调用本函数且
+    # 无论 python-docx 是否可用都需要校验保证的调用方，
+    # 应使用 extract_docx_with_zipfile() 或自行调用 validate_docx_xml_safety()。
     try:
         import docx
         validate_docx_xml_safety(docx_path)
         document = docx.Document(docx_path)
         iter_inner_content = getattr(document, "iter_inner_content", None)
         if not callable(iter_inner_content):
-            # Older python-docx releases lack the ordered block iterator. Let
-            # extract_docx() use its order-preserving stdlib fallback instead.
+            # 较旧的 python-docx 版本缺少有序块迭代器。
+            # 让 extract_docx() 改用其保持顺序的标准库回退方案。
             return None
         parts = []
         for block in iter_inner_content():
@@ -60,9 +57,9 @@ def extract_docx_with_python_docx(docx_path: str) -> str | None:
     except ImportError:
         return None
     except ExtractionError:
-        # Without this, the broad `except Exception` below would catch an
-        # XXE rejection from validate_docx_xml_safety() too, turning a
-        # security refusal into a swallowed [warn] + None.
+        # 若不如此，下方宽泛的 `except Exception` 也会捕获
+        # validate_docx_xml_safety() 抛出的 XXE 拒绝，
+        # 将安全拒绝变成被吞掉的 [warn] + None。
         raise
     except Exception as e:
         print(f"  [warn] extract_docx_with_python_docx failed: {type(e).__name__}: {e}", file=sys.stderr)
@@ -70,9 +67,9 @@ def extract_docx_with_python_docx(docx_path: str) -> str | None:
 
 
 def extract_docx_with_zipfile(docx_path: str) -> str | None:
-    # Called unconditionally (not just via extract_docx()) so this function is
-    # self-defending even when invoked directly: raises ExtractionError on
-    # DOCTYPE/ENTITY declarations before the XML ever reaches the parser.
+    # 无条件调用（不仅经由 extract_docx()），使本函数即使在直接调用时
+    # 也具备自防御能力：在 XML 到达解析器之前，
+    # 遇到 DOCTYPE/ENTITY 声明即抛出 ExtractionError。
     validate_docx_xml_safety(docx_path)
     try:
         import xml.etree.ElementTree as ET
@@ -84,15 +81,13 @@ def extract_docx_with_zipfile(docx_path: str) -> str | None:
         parts: list[str] = []
 
         def emit_block(elem) -> None:
-            # Walk block content in document order. Paragraphs join their runs;
-            # tables emit one tab-joined line per row (same row format as the
-            # python-docx path, but order-preserving — python-docx appends all
-            # tables last). Unknown wrappers (e.g. <w:sdt> content controls) are
-            # recursed into so their paragraphs/tables are not lost; <w:p> and
-            # <w:tbl> are NOT recursed into, so table-cell paragraphs are not
-            # double-counted. Cell text joins runs and separates paragraphs;
-            # nested tables fold into the parent cell and are also emitted standalone
-            # (rare; best-effort).
+            # 按文档顺序遍历块内容。段落拼接其文本片段；
+            # 表格每行输出一条以制表符连接的行（与 python-docx 路径的行格式相同，
+            # 但保持顺序——python-docx 会把所有表格追加在最后）。
+            # 对未知包装器（如 <w:sdt> 内容控件）递归处理，以免丢失其中的段落/表格；
+            # 但不对 <w:p> 和 <w:tbl> 递归，避免表格单元格段落被重复计数。
+            # 单元格文本拼接片段并分隔段落；嵌套表格折叠进父单元格，
+            # 同时也单独输出（罕见；尽力而为）。
             for child in elem:
                 tag = child.tag
                 if tag == f"{ns}p":
@@ -118,7 +113,7 @@ def extract_docx_with_zipfile(docx_path: str) -> str | None:
 
 
 def validate_docx_xml_safety(docx_path: str) -> None:
-    """Scan all XML files in the DOCX zip archive to prevent XML Entity Expansion (Billion Laughs) and XXE injections."""
+    """扫描 DOCX 压缩包中的所有 XML 文件，防止 XML 实体扩展（Billion Laughs）与 XXE 注入。"""
     try:
         with zipfile.ZipFile(docx_path) as zf:
             for name in zf.namelist():
@@ -142,11 +137,11 @@ def validate_docx_xml_safety(docx_path: str) -> None:
 
 
 def _docx_sdt_text_fragments(docx_path: str) -> list[str] | None:
-    """Return non-empty paragraph text inside content controls.
+    """返回内容控件内的非空段落文本。
 
-    This is called only after the preferred parser has validated the archive.
-    If the document XML cannot be inspected, let the caller try the stdlib
-    parser as a best-effort fallback and compare output lengths.
+    仅在首选解析器已校验归档之后调用。
+    若无法检查文档 XML，则让调用方尝试标准库解析器作为尽力而为的回退，
+    并比较输出长度。
     """
     import xml.etree.ElementTree as ET
 
@@ -172,7 +167,7 @@ def _docx_sdt_text_fragments(docx_path: str) -> list[str] | None:
 
 
 def _sdt_coverage(text: str, fragments: list[str]) -> int:
-    """Score matching normalized paragraph occurrences in parser output."""
+    """对解析器输出中匹配到的规范化段落出现次数打分。"""
     output_paragraphs = Counter(
         normalized
         for line in text.splitlines()
@@ -186,10 +181,9 @@ def _sdt_coverage(text: str, fragments: list[str]) -> int:
 
 
 def extract_docx(docx_path: str) -> tuple[str, str]:
-    # Validation lives in each leaf parser (extract_docx_with_python_docx,
-    # extract_docx_with_zipfile) so it runs exactly once regardless of which
-    # parser actually handles the file, instead of once here plus again in
-    # whichever parser this falls through to.
+    # 校验置于各叶子解析器中（extract_docx_with_python_docx、
+    # extract_docx_with_zipfile），这样无论实际由哪个解析器处理文件，
+    # 校验都恰好运行一次，而不是此处一次、再加上最终回退到的解析器中的一次。
     print("Trying python-docx...", end=" ", flush=True)
     text = extract_docx_with_python_docx(docx_path)
     if text and text.strip():

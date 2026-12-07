@@ -1,4 +1,4 @@
-"""Offline MCP read-mode processors (outline, section, cursor) and sanitization."""
+"""离线 MCP 读取模式处理器（outline、section、cursor）及净化逻辑。"""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ __all__ = [
 
 
 def _sanitize_text_field(value: Any) -> str:
-    """Convert a scalar metadata value to sanitized, stripped text."""
+    """将标量元数据值转换为净化并去除首尾空白的文本。"""
     if value is None or isinstance(value, bool):
         return ""
     cleaned, _ = sanitize_extracted_text(str(value))
@@ -33,7 +33,7 @@ def _sanitize_text_field(value: Any) -> str:
 
 
 def _pick_first_non_empty(mapping: dict[str, Any], keys: tuple[str, ...]) -> Any:
-    """Return the first non-empty value found in ``mapping`` for ``keys``."""
+    """返回 ``mapping`` 中 ``keys`` 对应的首个非空值。"""
     for key in keys:
         if key not in mapping:
             continue
@@ -47,7 +47,7 @@ def _pick_first_non_empty(mapping: dict[str, Any], keys: tuple[str, ...]) -> Any
 
 
 def _parse_positive_index(raw_value: Any, fallback: int) -> int:
-    """Parse a 1-based integer index, returning ``fallback`` if absent or invalid."""
+    """解析从 1 开始的整数索引；缺失或无效时返回 ``fallback``。"""
     if raw_value is None or isinstance(raw_value, bool):
         return fallback
     if isinstance(raw_value, int):
@@ -60,9 +60,9 @@ def _parse_positive_index(raw_value: Any, fallback: int) -> int:
 
 
 def sanitize_remote_chunk(raw_text: str) -> dict[str, Any]:
-    """Sanitize a remote MCP text chunk via :func:`sanitize_extracted_text`.
+    """通过 :func:`sanitize_extracted_text` 净化远端 MCP 文本块。
 
-    Returns ``{"text": str, "removed_invisible_count": int, "empty": bool}``.
+    返回 ``{"text": str, "removed_invisible_count": int, "empty": bool}``。
     """
     if raw_text is None:
         text_input = ""
@@ -80,7 +80,7 @@ def sanitize_remote_chunk(raw_text: str) -> dict[str, Any]:
 
 
 def _extract_outline_entries(raw_outline: dict[str, Any]) -> list[Any] | None:
-    """Locate the raw chapter/section list inside an MCP outline payload."""
+    """在 MCP outline 载荷中定位原始的章/节列表。"""
     for key in _OUTLINE_LIST_KEYS:
         val = raw_outline.get(key)
         if isinstance(val, list):
@@ -97,11 +97,11 @@ def _extract_outline_entries(raw_outline: dict[str, Any]) -> list[Any] | None:
 
 
 def parse_outline_response(raw_outline: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    """Parse an MCP ``read(mode="outline")`` payload into normalized chapters.
+    """将 MCP ``read(mode="outline")`` 载荷解析为规范化的章节。
 
-    Returns ``("outline", chapters)`` when valid section IDs are present, or
-    ``("sequential_fallback", [])`` when the outline is missing, empty, flat,
-    marked unreliable, or lacks unique ``section_id`` values.
+    当存在有效的 section ID 时返回 ``("outline", chapters)``；
+    当大纲缺失、为空、为扁平结构、被标记为不可靠，或缺少唯一的 ``section_id`` 值时，
+    返回 ``("sequential_fallback", [])``。
     """
     if not isinstance(raw_outline, dict) or not raw_outline:
         return "sequential_fallback", []
@@ -170,11 +170,10 @@ def process_section_page(
     seen_cursors: set[str],
     max_cursors_per_section: int = 100,
 ) -> dict[str, Any]:
-    """Sanitize and validate one MCP ``read(section|cursor)`` response page.
+    """净化并校验单个 MCP ``read(section|cursor)`` 响应页。
 
-    Detects missing/error payloads, ``truncated`` responses, empty pages,
-    repeated cursors (infinite cursor loops), and ``max_cursors_per_section``
-    bounds. Mutates ``seen_cursors`` with newly observed cursors.
+    检测缺失/错误载荷、``truncated`` 响应、空页、重复 cursor（无限 cursor 循环），
+    以及 ``max_cursors_per_section`` 上限。会把新观察到的 cursor 写入 ``seen_cursors``。
     """
     if not isinstance(seen_cursors, set):
         raise TypeError(f"seen_cursors must be a set, got {type(seen_cursors).__name__}")
@@ -218,7 +217,7 @@ def process_section_page(
         raw_page.get("next_cursor") or raw_page.get("nextCursor") or raw_page.get("cursor_next")
     )
     cursor_field = _normalize_cursor(raw_page.get("cursor"))
-    # libgen-mcp returns {"has_more": true, "cursor": "<next-cursor>"} with no `next_cursor` key.
+    # libgen-mcp 会返回 {"has_more": true, "cursor": "<next-cursor>"}，而不带 `next_cursor` 键。
     if explicit_next_cursor is None and raw_page.get("has_more") is True and cursor_field is not None:
         current_cursor = _normalize_cursor(raw_page.get("current_cursor") or raw_page.get("page_cursor"))
         raw_next_cursor = cursor_field
@@ -362,11 +361,11 @@ def read_section_from_pages(
     requests_used: int = 0,
     initial_seen_cursors: Iterable[str] | None = None,
 ) -> dict[str, Any]:
-    """Reduce paginated MCP section/cursor pages into sanitized text and status.
+    """将分页的 MCP section/cursor 页面归纳为净化后的文本与状态。
 
-    Enforces ``max_cursors_per_section`` and ``max_total_requests``, stops on
-    infinite cursor loops or missing/failed responses, and returns only
-    sanitized text for immediate synthesis (callers discard it afterwards).
+    强制执行 ``max_cursors_per_section`` 与 ``max_total_requests`` 限制，
+    遇到无限 cursor 循环或缺失/失败的响应时停止，
+    仅返回净化后的文本供立即综合使用（调用方随后会丢弃它）。
     """
     if isinstance(max_total_requests, bool) or not isinstance(max_total_requests, int) or max_total_requests < 0:
         raise ValueError("max_total_requests must be a non-negative int")

@@ -1,4 +1,4 @@
-"""Deterministic, offline normalization and grouping for MCP search/detail payloads."""
+"""对 MCP 搜索/详情载荷进行确定性的离线规范化与分组。"""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ _ARXIV_URL_RE = re.compile(r"arxiv\.org/(?:pdf|abs)/([a-z0-9._-]+)", re.IGNORECA
 
 
 def _clean_text(value: Any) -> str:
-    """Convert a scalar value to sanitized, single-spaced text."""
+    """将标量值转换为经净化、单空格分隔的文本。"""
     if value is None or isinstance(value, bool):
         return ""
     text = str(value)
@@ -62,7 +62,7 @@ def _clean_text(value: Any) -> str:
 
 
 def _clean_optional_text(value: Any, *, treat_unknown_as_none: bool = False) -> str | None:
-    """Normalize optional text fields, returning None when absent or empty."""
+    """规范化可选文本字段；缺失或为空时返回 None。"""
     cleaned = _clean_text(value)
     if not cleaned:
         return None
@@ -74,7 +74,7 @@ def _clean_optional_text(value: Any, *, treat_unknown_as_none: bool = False) -> 
 
 
 def _pick_first(raw: dict[str, Any], keys: tuple[str, ...]) -> Any:
-    """Return the first non-empty value for any key in ``keys``."""
+    """返回 ``keys`` 中任一键对应的首个非空值。"""
     for key in keys:
         if key not in raw:
             continue
@@ -90,7 +90,7 @@ def _pick_first(raw: dict[str, Any], keys: tuple[str, ...]) -> Any:
 
 
 def _split_author_string(author_text: str) -> list[str]:
-    """Split an author string into individual names without breaking 'Last, First'."""
+    """将作者字符串拆分为单个姓名，且不破坏 "Last, First" 形式。"""
     cleaned = _clean_text(author_text)
     if not cleaned:
         return []
@@ -102,7 +102,7 @@ def _split_author_string(author_text: str) -> list[str]:
     if "," in cleaned:
         comma_parts = [part.strip() for part in cleaned.split(",") if part.strip()]
         if len(comma_parts) > 2:
-            # Re-attach trailing generational/academic suffixes like "Smith, Jr."
+            # 重新拼接末尾的辈分/学术后缀，例如 "Smith, Jr."
             merged: list[str] = []
             for part in comma_parts:
                 if merged and part.lower() in _AUTHOR_SUFFIXES:
@@ -122,7 +122,7 @@ def _split_author_string(author_text: str) -> list[str]:
 
 
 def _normalize_authors(raw: dict[str, Any]) -> list[str]:
-    """Extract and deduplicate author names from varied MCP payload keys."""
+    """从多种 MCP 载荷键中提取作者姓名并去重。"""
     val = _pick_first(
         raw,
         ("authors", "author", "creators", "creator", "writers", "writer", "contributors"),
@@ -164,7 +164,7 @@ def _normalize_authors(raw: dict[str, Any]) -> list[str]:
 
 
 def _normalize_year(raw: dict[str, Any]) -> int | None:
-    """Extract a 4-digit publication year (or valid integer year) as int | None."""
+    """提取 4 位出版年份（或有效整数年份），返回 int | None。"""
     val = _pick_first(
         raw,
         (
@@ -197,7 +197,7 @@ def _normalize_year(raw: dict[str, Any]) -> int | None:
 
 
 def _normalize_format(raw: dict[str, Any]) -> str | None:
-    """Normalize file extension / format / MIME type to lowercase extension."""
+    """将文件扩展名 / 格式 / MIME 类型规范为小写扩展名。"""
     val = _pick_first(
         raw,
         ("format", "extension", "ext", "file_format", "filetype", "mime_type", "mimetype"),
@@ -213,7 +213,7 @@ def _normalize_format(raw: dict[str, Any]) -> str | None:
 
 
 def _clean_isbn_token(token: str) -> str | None:
-    """Normalize a single ISBN token; return None if it is not a 10/13-char ISBN."""
+    """规范化单个 ISBN token；若不是 10/13 位 ISBN 则返回 None。"""
     cleaned = _clean_text(token)
     if not cleaned:
         return None
@@ -226,7 +226,7 @@ def _clean_isbn_token(token: str) -> str | None:
 
 
 def _clean_doi_value(value: Any) -> str | None:
-    """Normalize a DOI string by stripping URL/scheme prefixes."""
+    """通过去除 URL/协议前缀来规范化 DOI 字符串。"""
     if isinstance(value, (list, tuple)):
         for item in value:
             doi = _clean_doi_value(item)
@@ -243,7 +243,7 @@ def _clean_doi_value(value: Any) -> str | None:
 
 
 def _collect_isbn_values(value: Any, out: list[str], seen: set[str]) -> None:
-    """Append normalized ISBN strings from a scalar or sequence into ``out``."""
+    """从标量或序列中提取规范化 ISBN 字符串并追加到 ``out``。"""
     if value is None:
         return
     if isinstance(value, (list, tuple)):
@@ -263,7 +263,7 @@ def _collect_isbn_values(value: Any, out: list[str], seen: set[str]) -> None:
                 seen.add(direct)
                 out.append(direct)
             continue
-        # Fallback for space-separated ISBNs in a single field
+        # 兜底处理：单个字段中以空格分隔的多个 ISBN
         for subpart in part.split():
             isbn = _clean_isbn_token(subpart)
             if isbn and isbn not in seen:
@@ -272,7 +272,7 @@ def _collect_isbn_values(value: Any, out: list[str], seen: set[str]) -> None:
 
 
 def _normalize_identifiers(raw: dict[str, Any]) -> dict[str, Any]:
-    """Normalize ISBN list and DOI from nested or top-level MCP fields."""
+    """从嵌套或顶层的 MCP 字段中规范化 ISBN 列表与 DOI。"""
     isbns: list[str] = []
     seen_isbns: set[str] = set()
     doi: str | None = None
@@ -307,7 +307,7 @@ def _normalize_identifiers(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def _normalize_key_text(text: str) -> str:
-    """Fold Unicode accents, strip punctuation, and collapse whitespace for dedup keys."""
+    """折叠 Unicode 音标、去除标点并压缩空白，用于生成去重键。"""
     if not text:
         return ""
     decomposed = unicodedata.normalize("NFKD", text)
@@ -324,7 +324,7 @@ def _normalize_key_text(text: str) -> str:
 
 
 def _normalize_primary_author_for_key(author: str) -> str:
-    """Canonicalize 'Last, First' and 'First Last' into a comparable key string."""
+    """将 "Last, First" 与 "First Last" 统一为可比较的键字符串。"""
     cleaned = _clean_text(author)
     if not cleaned:
         return ""
@@ -336,7 +336,7 @@ def _normalize_primary_author_for_key(author: str) -> str:
 
 
 def compute_dedup_key(candidate: dict[str, Any]) -> str:
-    """Compute a deterministic work-level dedup_key from title+author, DOI, or ISBN."""
+    """依据标题+作者、DOI 或 ISBN 计算确定性的作品级 dedup_key。"""
     title = _clean_text(candidate.get("title"))
     norm_title = _normalize_key_text(title)
 
@@ -373,7 +373,7 @@ def compute_dedup_key(candidate: dict[str, Any]) -> str:
 
 
 def _resolve_provider(raw: dict[str, Any], provider: str) -> str:
-    """Resolve provider name, honoring explicit non-default argument or payload field."""
+    """解析提供方名称，优先采用显式传入的非默认参数或载荷字段。"""
     arg_provider = _clean_text(provider)
     raw_provider = _clean_text(raw.get("provider"))
     if arg_provider and arg_provider != "libgen-mcp":
@@ -382,7 +382,7 @@ def _resolve_provider(raw: dict[str, Any], provider: str) -> str:
 
 
 def _unwrap_details_dict(raw_details: dict[str, Any]) -> dict[str, Any]:
-    """Unwrap common single-item MCP response envelopes when top-level lacks work keys."""
+    """当顶层缺少作品字段时，解开常见的单条目 MCP 响应外层包装。"""
     core_keys = {"title", "book_title", "item_id", "id", "md5", "isbn", "doi"}
     if any(key in raw_details for key in core_keys):
         return raw_details
@@ -394,7 +394,7 @@ def _unwrap_details_dict(raw_details: dict[str, Any]) -> dict[str, Any]:
 
 
 def normalize_work_details(raw_details: dict[str, Any], provider: str = "libgen-mcp") -> dict[str, Any]:
-    """Normalize a single MCP search item or get_details payload into Contract A."""
+    """将单个 MCP 搜索条目或 get_details 载荷规范化为 Contract A。"""
     if not isinstance(raw_details, dict):
         raise TypeError("raw_details must be a dict")
 
@@ -461,7 +461,7 @@ def normalize_work_details(raw_details: dict[str, Any], provider: str = "libgen-
     ):
         access_info = "open-access"
     elif raw.get("_from_open_access_bucket"):
-        # Unflagged entries from an open_access array (e.g. closed Crossref DOIs) should not pose as verified OA.
+        # 来自 open_access 数组但未带标记的条目（例如封闭的 Crossref DOI）不应冒充已验证的 OA。
         access_info = f"metadata-only / unverified-oa ({source_name})"
     else:
         access_info = f"MCP remote read via {resolved_provider}"
@@ -493,7 +493,7 @@ def normalize_search_results(
     raw_results: list[dict[str, Any]] | dict[str, Any],
     provider: str = "libgen-mcp",
 ) -> list[dict[str, Any]]:
-    """Normalize a list (or wrapped dict) of MCP search payloads into Contract A dicts."""
+    """将 MCP 搜索载荷列表（或带包装的字典）规范化为 Contract A 字典。"""
     if raw_results is None:
         return []
     if isinstance(raw_results, dict):
@@ -549,7 +549,7 @@ def normalize_search_results(
 
 
 def _clone_candidate(candidate: dict[str, Any]) -> dict[str, Any]:
-    """Return a shallow copy of a Contract A dict with copied mutable collections."""
+    """返回 Contract A 字典的浅拷贝，其中可变集合会被复制。"""
     cloned = dict(candidate)
     authors = cloned.get("authors")
     if isinstance(authors, list):
@@ -564,7 +564,7 @@ def _clone_candidate(candidate: dict[str, Any]) -> dict[str, Any]:
 
 
 def group_duplicate_editions(candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Deterministically group candidates sharing dedup_key while keeping selectable editions."""
+    """确定性地将共享 dedup_key 的候选项分组，同时保留可选择的版本。"""
     if not candidates:
         return []
 
@@ -617,7 +617,7 @@ def group_duplicate_editions(candidates: list[dict[str, Any]]) -> list[dict[str,
 
 
 def _format_source_label(candidate: dict[str, Any]) -> str:
-    """Format provider/source display without duplicating identical names."""
+    """格式化提供方/来源的显示，避免重复相同的名称。"""
     provider = _clean_text(candidate.get("provider")) or "unknown"
     source_name = _clean_text(candidate.get("source_name"))
     if source_name and source_name != provider:
@@ -626,14 +626,14 @@ def _format_source_label(candidate: dict[str, Any]) -> str:
 
 
 def _compact_display_id(item_id: str) -> str:
-    """Shorten long hashes (e.g. 32-char MD5s) in terminal tables without losing uniqueness."""
+    """在终端表格中缩短长哈希（例如 32 字符的 MD5），同时不丢失唯一性。"""
     if len(item_id) > 16:
         return f"{item_id[:8]}…"
     return item_id
 
 
 def _format_edition_line(candidate: dict[str, Any]) -> str:
-    """Format edition/year/format/source/id summary for one selectable item."""
+    """格式化单个可选项的版本/年份/格式/来源/id 摘要。"""
     edition = _clean_text(candidate.get("edition")) or "-"
     year_val = candidate.get("year")
     year = str(year_val) if year_val is not None else "-"
@@ -655,7 +655,7 @@ def _format_edition_line(candidate: dict[str, Any]) -> str:
 
 
 def format_candidate_selection_table(candidates: list[dict[str, Any]]) -> str:
-    """Render a human-readable numbered selection summary for flat or grouped candidates."""
+    """为扁平或分组的候选项生成带编号、便于阅读的选择摘要。"""
     if not candidates:
         return "No matching works found."
 

@@ -8,7 +8,7 @@ import sys
 import zipfile
 from urllib.parse import unquote, urlsplit
 
-from book_to_skill.parsers.html import _beautiful_soup_to_text, _HTMLTextExtractor
+from book_to_skill.html import _beautiful_soup_to_text, _HTMLTextExtractor
 
 
 _IMAGE_EXTENSIONS = (
@@ -24,14 +24,14 @@ _IMAGE_EXTENSIONS = (
     ".webp",
 )
 
-# OPF package elements normally use the default OPF namespace, but XML also
-# permits an explicit namespace prefix (for example ``<opf:item>``). Keep the
-# existing tolerant, regex-based fallback while accepting that equivalent form.
+# OPF 包元素通常使用默认 OPF 命名空间，但 XML 也允许显式命名空间前缀
+# （例如 ``<opf:item>``）。保留现有基于正则的宽容回退逻辑，
+# 同时接受这种等价形式。
 _OPF_ELEMENT_PREFIX = r"(?:[A-Za-z_][\w.-]*:)?"
 
 
 def _without_xml_comments(text: str) -> str:
-    """Skip complete comments before the tolerant XML tag scans."""
+    """在宽容的 XML 标签扫描之前跳过完整注释。"""
     parts = []
     cursor = 0
     while True:
@@ -40,7 +40,7 @@ def _without_xml_comments(text: str) -> str:
             break
         end = text.find("-->", start + 4)
         if end < 0:
-            break  # Preserve the existing best-effort behavior on malformed XML.
+            break  # 对畸形 XML 保留既有的尽力而为行为。
         parts.append(text[cursor:start])
         cursor = end + 3
     parts.append(text[cursor:])
@@ -48,7 +48,7 @@ def _without_xml_comments(text: str) -> str:
 
 
 def _decode_container_reference(match: re.Match) -> str:
-    """Decode one XML reference without HTML's numeric character remapping."""
+    """解码单个 XML 引用，不做 HTML 的数字字符重映射。"""
     reference = match.group()
     if not reference.startswith("&#"):
         return html.unescape(reference)
@@ -64,9 +64,9 @@ def _decode_container_reference(match: re.Match) -> str:
 
 
 def _decode_epub_xml(data: bytes) -> str:
-    """Decode BOM-marked UTF-16 XML, retaining the existing UTF-8 fallback."""
-    # UTF-32 LE starts with the UTF-16 LE BOM. EPUB XML requires UTF-8 or
-    # UTF-16; leave UTF-32 on the historical UTF-8 replacement path.
+    """解码带 BOM 标记的 UTF-16 XML，保留既有的 UTF-8 回退。"""
+    # UTF-32 LE 以 UTF-16 LE 的 BOM 开头。EPUB XML 要求 UTF-8 或
+    # UTF-16；让 UTF-32 继续走历史上 UTF-8 替换解码的路径。
     if not data.startswith(codecs.BOM_UTF32_LE) and data.startswith(
         (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
     ):
@@ -75,8 +75,8 @@ def _decode_epub_xml(data: bytes) -> str:
 
 
 def _opf_opening_tags(opf_text: str, local_name: str) -> list[str]:
-    """Return opening tags for an OPF element, with or without a prefix."""
-    # Commented-out manifest/spine entries are not publication resources.
+    """返回 OPF 元素的开始标签，无论是否带前缀。"""
+    # 被注释掉的 manifest/spine 条目不是出版物资源。
     opf_text = _without_xml_comments(opf_text)
     return re.findall(
         rf"<{_OPF_ELEMENT_PREFIX}{re.escape(local_name)}\b[^>]*?/?>",
@@ -124,37 +124,36 @@ def extract_with_ebooklib(epub_path: str) -> str | None:
 
 
 def _find_opf_path(zf: zipfile.ZipFile) -> str | None:
-    """Locate the OPF package document inside an EPUB archive.
+    """在 EPUB 归档中定位 OPF 包文档。
 
-    First tries ``META-INF/container.xml`` (the spec-defined entry point),
-    then falls back to scanning the archive for any ``.opf`` file.
+    先尝试 ``META-INF/container.xml``（规范定义的入口点），
+    再回退为扫描归档中任意 ``.opf`` 文件。
     """
-    # Spec-defined: read container.xml for the rootfile path
+    # 规范定义：读取 container.xml 以获取 rootfile 路径
     try:
         container = _without_xml_comments(_decode_epub_xml(zf.read("META-INF/container.xml")))
         match = re.search(r'full-path[ \t\r\n]*=[ \t\r\n]*["\']([^"\']+\.opf)["\']', container)
         if match:
-            # Decode XML's predefined and numeric references once. Restrict the
-            # match rather than decoding HTML-only or unterminated entities in
-            # tolerant legacy inputs that may have literal ampersands.
+            # 对 XML 预定义引用与数字引用解码一次。限制匹配范围，
+            # 而不要在可能含字面量 & 的宽容旧式输入中解码仅 HTML 适用的
+            # 或未终止的实体。
             return re.sub(
                 r"&(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);",
                 _decode_container_reference, match.group(1),
             )
     except Exception:
-        # Missing or unreadable container.xml; fall back to scanning for any *.opf archive entry.
+        # container.xml 缺失或不可读；回退为扫描任意 *.opf 归档条目。
         pass
 
-    # Fallback: glob for any .opf file
+    # 回退：查找任意 .opf 文件
     opf_files = [n for n in zf.namelist() if n.endswith(".opf")]
     return opf_files[0] if opf_files else None
 
 
 def _resolve_manifest_href(href: str, opf_dir: str) -> str:
-    """Map an OPF manifest IRI to its ZIP member name."""
-    # Manifest hrefs are IRIs, not literal archive names.  XML entities have
-    # already been decoded by a real XML parser; mirror that here before
-    # discarding query/fragment components and decoding percent escapes.
+    """将 OPF manifest 中的 IRI 映射为 ZIP 成员名。"""
+    # manifest 中的 href 是 IRI，而非字面归档名。XML 实体已由真正的
+    # XML 解析器解码；此处同样先解码，再丢弃查询/片段部分并对百分号转义解码。
     archive_path = unquote(urlsplit(html.unescape(href)).path)
     if opf_dir:
         archive_path = posixpath.join(opf_dir, archive_path)
@@ -162,26 +161,26 @@ def _resolve_manifest_href(href: str, opf_dir: str) -> str:
 
 
 def extract_with_zipfile(epub_path: str) -> str | None:
-    """stdlib-only EPUB extractor: unzip → parse HTML files."""
+    """仅依赖标准库的 EPUB 提取器：解压 → 解析 HTML 文件。"""
     try:
         with zipfile.ZipFile(epub_path) as zf:
             names = zf.namelist()
 
-            # Locate OPF and determine its directory for resolving relative hrefs
+            # 定位 OPF 并确定其所在目录，用于解析相对 href
             opf_path = _find_opf_path(zf)
             opf_dir = posixpath.dirname(opf_path) if opf_path else ""
 
-            # Build reading order from the OPF spine (not the manifest's href
-            # order), then append any remaining content docs as a safety net.
+            # 依据 OPF spine（而非 manifest 的 href 顺序）构建阅读顺序，
+            # 再追加其余内容文档作为兜底。
             spine_order: list[str] = []
             seen: set[str] = set()
             if opf_path:
                 opf_text = _decode_epub_xml(zf.read(opf_path))
 
-                # Manifest: item id -> resolved href. Parse each <item> opening
-                # tag so attribute order (id before/after href) does not matter;
-                # both self-closing <item .../> and <item ...></item> forms work
-                # because all attributes live in the opening tag.
+                # manifest：item id -> 解析后的 href。解析每个 <item> 开始标签，
+                # 使属性顺序（id 在 href 之前或之后）无关紧要；
+                # 自闭合 <item .../> 与 <item ...></item> 两种形式均可，
+                # 因为所有属性都在开始标签中。
                 manifest: dict[str, str] = {}
                 for item_tag in _opf_opening_tags(opf_text, "item"):
                     id_m = re.search(r'\bid[ \t\r\n]*=[ \t\r\n]*["\']([^"\']+)["\']', item_tag)
@@ -190,7 +189,7 @@ def extract_with_zipfile(epub_path: str) -> str | None:
                         resolved = _resolve_manifest_href(href_m.group(1), opf_dir)
                         manifest[id_m.group(1)] = resolved
 
-                # Spine: ordered idrefs -> hrefs (true reading order).
+                # spine：有序 idref -> href（真实阅读顺序）。
                 for itemref_tag in _opf_opening_tags(opf_text, "itemref"):
                     idref_m = re.search(
                         r'\bidref[ \t\r\n]*=[ \t\r\n]*["\']([^"\']+)["\']', itemref_tag
@@ -202,8 +201,8 @@ def extract_with_zipfile(epub_path: str) -> str | None:
                         spine_order.append(href)
                         seen.add(href)
 
-                # Safety net: append remaining manifest content documents (e.g. a
-                # nav doc not in the spine) in manifest order, so nothing is lost.
+                # 兜底：按 manifest 顺序追加剩余的内容文档
+                # （例如不在 spine 中的 nav 文档），以免遗漏。
                 for href in manifest.values():
                     if href.endswith((".html", ".xhtml")) and href not in seen:
                         spine_order.append(href)
@@ -231,7 +230,7 @@ def extract_with_zipfile(epub_path: str) -> str | None:
 
 
 def count_epub_chapters(epub_path: str) -> int:
-    """Count spine items (approximate chapter count) without dependencies."""
+    """不依赖第三方库统计 spine 条目数（近似章节数）。"""
     try:
         with zipfile.ZipFile(epub_path) as zf:
             opf_path = _find_opf_path(zf)
@@ -244,7 +243,7 @@ def count_epub_chapters(epub_path: str) -> int:
 
 
 def count_epub_images(epub_path: str) -> int:
-    """Count image members whose content the text-only EPUB parsers omit."""
+    """统计纯文本 EPUB 解析器会忽略其内容的图像成员。"""
     try:
         with zipfile.ZipFile(epub_path) as zf:
             return sum(
@@ -253,4 +252,3 @@ def count_epub_images(epub_path: str) -> int:
             )
     except (OSError, zipfile.BadZipFile):
         return 0
-

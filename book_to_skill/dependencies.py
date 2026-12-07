@@ -10,9 +10,9 @@ from pathlib import Path
 from book_to_skill.config import PYTHON_DEPENDENCIES, HTML_EXTENSIONS
 
 
-# Ordered groups for the --check preflight report. Each entry describes one
-# format and what it needs. `modules` are optional Python packages (any one is
-# enough unless noted); `system` are external commands resolved via PATH.
+# --check 预检报告的有序分组。每一项描述一种格式及其所需依赖。
+# `modules` 是可选的 Python 包（除非另有说明，满足其中任意一个即可）；
+# `system` 是通过 PATH 解析的外部命令。
 DEPENDENCY_GROUPS = [
     {
         "label": "PDF (smart inspection / native Markdown)",
@@ -82,22 +82,22 @@ def python_module_available(module_name: str) -> bool:
 
 
 def isolated_install_hint(module_name: str) -> str | None:
-    """Explain a module that is installed as a tool but not importable here.
+    """说明某个模块已作为工具安装、但在此处不可导入的情况。
 
-    pipx — the way Docling's own docs suggest installing it — puts the package
-    in its own virtualenv and only the executable on PATH. The module is then
-    genuinely not importable from this interpreter, so "✗ python: docling" is
-    correct and useless: the user installed it, and we say it is missing.
+    pipx —— Docling 官方文档推荐的安装方式 —— 会把包放进独立虚拟环境，
+    只把可执行文件放到 PATH 上。此时该模块确实无法从当前解释器导入，
+    因此 "✗ python: docling" 的提示虽然正确却无用：用户已安装它，
+    而我们却说它缺失。
 
-    Returns a line naming the executable and the interpreter that can import
-    it, or None when there is no such executable. Never claims the module is
-    available — the parsers import it, so a binary on PATH does not make the
-    import work; it only tells us where a working environment is.
+    返回一行文字，指出可执行文件路径以及能导入该模块的解释器；
+    若没有这样的可执行文件则返回 None。绝不声称模块可用 ——
+    解析器是通过 import 使用它的，PATH 上的二进制文件并不能让 import 成功，
+    只能告诉我们哪个环境可用。
     """
     executable = shutil.which(module_name)
     if not executable:
         return None
-    # pipx layout: <venv>/bin/<tool> — its sibling `python` can import the module.
+    # pipx 目录布局：<venv>/bin/<tool> —— 其同级的 `python` 可以导入该模块。
     venv_python = Path(executable).resolve().parent / "python"
     where = f"\n        {venv_python} scripts/extract.py …" if venv_python.exists() else ""
     return (
@@ -265,13 +265,12 @@ def prepare_dependencies(ext: str, extraction_mode: str, install_mode: str) -> N
 
 
 def run_dependency_check() -> int:
-    """Scan every optional dependency across all formats and print a status
-    report plus the exact command to install whatever is missing.
+    """扫描所有格式的全部可选依赖，打印状态报告以及安装缺失项的确切命令。
 
-    Returns a process exit code: 0 always (a missing optional dep is not an
-    error — most formats degrade to a fallback). Intended for `extract.py --check`.
+    返回进程退出码：始终为 0（缺失可选依赖不算错误 ——
+    大多数格式会降级到兜底方案）。供 `extract.py --check` 使用。
     """
-    print("book-to-skill — dependency check\n")
+    print("book-skill-forge — dependency check\n")
 
     missing_pip_packages: list[str] = []
     missing_system: list[tuple[str, str]] = []  # (name, install hint)
@@ -300,11 +299,11 @@ def run_dependency_check() -> int:
             if not ok:
                 missing_system.append((pretty, hint))
 
-        # Satisfaction semantics:
-        #  - any_tool_suffices: any single extractor (module OR system) is enough
-        #  - any_of_modules: at least one module present
-        #  - otherwise: every listed module present
-        #  - system tools that aren't alternatives are always required
+        # 满足条件的判定语义：
+        #  - any_tool_suffices：任意一个提取器（module 或 system）即可
+        #  - any_of_modules：至少存在一个 module
+        #  - 其他情况：列出的所有 module 都必须存在
+        #  - 非备选的 system 工具始终为必需
         if group.get("any_tool_suffices"):
             satisfied = bool(present_modules) or bool(system_present)
         else:
@@ -323,7 +322,7 @@ def run_dependency_check() -> int:
             status = "fallback available (install for best quality)"
         print(f"      → {status} — {group['note']}\n")
 
-    # Deduplicate while preserving order
+    # 去重并保持原有顺序
     missing_pip_packages = list(dict.fromkeys(missing_pip_packages))
     missing_system = list(dict.fromkeys(missing_system))
 

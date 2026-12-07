@@ -1,4 +1,4 @@
-"""Secure, prose-free session checkpoint persistence for remote MCP reading."""
+"""为远端 MCP 阅读提供安全、不含正文的会话检查点持久化。"""
 
 from __future__ import annotations
 
@@ -198,7 +198,7 @@ def _normalize_chapter_entry(raw_chapter: dict[str, Any], default_index: int) ->
 
 
 def _assert_no_raw_prose(value: Any, path: str = "session") -> None:
-    """Assert that no forbidden raw prose keys exist anywhere in ``value``."""
+    """断言 ``value`` 中任何位置都不存在被禁用的原始正文字段键。"""
     if isinstance(value, dict):
         for key, child in value.items():
             key_norm = str(key).strip().casefold()
@@ -234,7 +234,7 @@ def _validate_session_structure(session: dict[str, Any]) -> None:
 
 
 def _prepare_secure_workdir(workdir: Path) -> None:
-    """Create or verify ``workdir`` with 0o700 permissions and no symlinks."""
+    """以 0o700 权限且无符号链接的方式创建或校验 ``workdir``。"""
     if workdir.is_symlink():
         raise ValueError(f"Refusing to use {workdir}: it is a symbolic link, not a real directory.")
 
@@ -264,7 +264,7 @@ def init_remote_session(
     session_id: str | None = None,
     limits: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Initialize a Contract C ``remote_session.json`` state dict with zero raw prose."""
+    """初始化一个不含任何原始正文的 Contract C ``remote_session.json`` 状态字典。"""
     if not isinstance(provider, str) or not _sanitize_str(provider):
         raise ValueError("provider must be a non-empty string")
     if not isinstance(outline_mode, str) or outline_mode not in VALID_OUTLINE_MODES:
@@ -298,7 +298,7 @@ def init_remote_session(
 
 
 def save_remote_session(session: dict[str, Any], workdir: Path | str) -> Path:
-    """Atomically persist ``remote_session.json`` under a private 0o700 ``workdir``."""
+    """以原子方式将 ``remote_session.json`` 持久化到权限为 0o700 的私有 ``workdir`` 中。"""
     _validate_session_structure(session)
 
     target_dir = Path(workdir)
@@ -336,7 +336,7 @@ def save_remote_session(session: dict[str, Any], workdir: Path | str) -> Path:
 
 
 def load_remote_session(workdir: Path | str) -> dict[str, Any] | None:
-    """Load and validate ``remote_session.json`` from ``workdir``, rejecting symlinks."""
+    """从 ``workdir`` 加载并校验 ``remote_session.json``，拒绝符号链接。"""
     target_dir = Path(workdir)
     if target_dir.is_symlink():
         raise ValueError(f"Refusing to read from {target_dir}: it is a symbolic link.")
@@ -381,7 +381,7 @@ def update_chapter_progress(
     error_reason: str | None = _UNSET,
     progress: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Update checkpoint metadata for a single chapter without storing raw prose."""
+    """更新单个章节的检查点元数据，不存储原始正文。"""
     _validate_session_structure(session)
     if not isinstance(section_id, str) or not section_id.strip():
         raise ValueError("section_id must be a non-empty string")
@@ -451,11 +451,11 @@ def update_chapter_progress(
 
 
 def pending_chapters(session: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return non-done chapters in order for resume or reporting.
+    """按顺序返回未完成的章节，供恢复或报告使用。
 
-    Skips chapters with ``status == "done"`` and preserves ``"pending"``,
-    ``"in_progress"``, ``"incomplete"``, and ``"failed"`` chapters along with
-    their saved ``next_cursor`` and ``error_reason``.
+    跳过 ``status == "done"`` 的章节，保留 ``"pending"``、
+    ``"in_progress"``、``"incomplete"`` 与 ``"failed"`` 章节，
+    连同其已保存的 ``next_cursor`` 与 ``error_reason``。
     """
     _validate_session_structure(session)
     return [dict(ch) for ch in session["chapters"] if ch.get("status") != "done"]

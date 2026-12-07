@@ -1,2 +1,2 @@
 class ExtractionError(Exception):
-    """Raised when a single file cannot be extracted (non-fatal in batch mode)."""
+    """单个文件无法提取时抛出（批量模式下为非致命错误）。"""

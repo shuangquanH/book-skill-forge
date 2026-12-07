@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Write an optional provenance.json into a generated skill directory (Mode 1).
+"""向生成的 skill 目录写入可选的 provenance.json（模式 1）。
 
-Copies the per-source fingerprints the extractor already records in
-metadata.json (filename, sha256, format, extraction_method) and adds the
-extraction mode, the generator version and the generation date. No hashing is
-done here, no model is called, and no book prose is written. Stdlib only.
+复制提取器已记录在 metadata.json 中的各来源指纹
+（filename、sha256、format、extraction_method），并补充提取模式、生成器版本和生成日期。
+此处不做哈希计算、不调用模型，也不写入任何书籍正文。仅使用标准库。
 
-The file is metadata: SKILL.md and the chapter files never depend on it, so a
-skill without provenance.json is still a valid skill.
+该文件只是元数据：SKILL.md 和章节文件从不依赖它，因此缺少 provenance.json 的
+skill 仍然是有效的 skill。
 """
 
 from __future__ import annotations
@@ -25,7 +24,7 @@ from typing import Any, Sequence
 
 SCHEMA_VERSION = 1
 PROVENANCE_FILENAME = "provenance.json"
-GENERATOR_NAME = "book-to-skill"
+GENERATOR_NAME = "book-skill-forge"
 
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 _VERSION_RE = re.compile(r'^version\s*=\s*"([^"]+)"', re.MULTILINE)
@@ -33,7 +32,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def generator_version() -> str:
-    """Version from the checkout's pyproject.toml, or "unknown" when absent."""
+    """从当前仓库的 pyproject.toml 读取版本；缺失时返回 "unknown"。"""
     try:
         text = (_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     except OSError:
@@ -47,9 +46,8 @@ def _text_or_none(value: Any) -> str | None:
 
 
 def build_provenance(metadata: Any, *, version: str, generated_on: str) -> dict[str, Any]:
-    """Build the manifest dict from a parsed metadata.json. Raises ValueError
-    when a source has no valid sha256, because a manifest that cannot be
-    traced back to the bytes it was built from is worse than none."""
+    """从解析后的 metadata.json 构建清单字典。当某个来源缺少有效 sha256 时抛出
+    ValueError，因为无法追溯至原始字节的清单，还不如没有清单。"""
     if not isinstance(metadata, dict):
         raise ValueError("metadata.json must contain a JSON object")
     raw_sources = metadata.get("sources")
@@ -89,11 +87,10 @@ def write_provenance(
     version: str | None = None,
     generated_on: str | None = None,
 ) -> Path:
-    """Write skill_dir/provenance.json atomically.
+    """以原子方式写入 skill_dir/provenance.json。
 
-    The payload goes to a temp file in the same directory and is moved into
-    place with os.replace, so a pre-planted symlink at the target is replaced,
-    never followed into a file outside the skill."""
+    内容先写入同目录下的临时文件，再用 os.replace 移动到目标位置，
+    这样预先放置在目标处的符号链接会被替换，而不会被跟随到 skill 外部的文件。"""
     if not skill_dir.is_dir():
         raise ValueError(f"{skill_dir} is not a directory")
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -113,8 +110,8 @@ def write_provenance(
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
-        # mkstemp creates the file 0600 and os.replace keeps that mode: the
-        # manifest is not made world-readable.
+        # mkstemp 创建的文件权限为 0600，os.replace 会保留该权限：
+        # 清单文件不会被设为全局可读。
         os.replace(tmp_name, target)
     except BaseException:
         with contextlib.suppress(OSError):

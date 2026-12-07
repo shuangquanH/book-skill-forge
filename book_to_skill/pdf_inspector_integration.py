@@ -17,8 +17,8 @@ def _normalise_pdf_type(value: Any) -> str:
     text = str(value or "").strip()
     if not text:
         return "unknown"
-    # Handles both Python binding strings ("text_based") and enum-ish values
-    # such as "PdfType.TextBased" without depending on one library revision.
+    # 同时处理 Python 绑定字符串（"text_based"）与类似枚举的值
+    # （例如 "PdfType.TextBased"），不依赖某个特定库版本。
     text = text.split(".")[-1]
     out = []
     for index, char in enumerate(text):
@@ -45,13 +45,11 @@ def _ocr_reasons(entries: Any) -> list[dict[str, Any]]:
 
 
 def inspect_pdf(path: str | Path) -> tuple[str | None, dict[str, Any] | None]:
-    """Inspect a PDF with Firecrawl pdf-inspector when it is installed.
+    """当安装了 Firecrawl pdf-inspector 时，用它检查 PDF。
 
-    The returned Markdown is intentionally conservative: it is only considered
-    usable when pdf-inspector classifies the document as native text, reports no
-    OCR-routed pages or encoding problems, and gives a high confidence score.
-    All other cases return metadata only so the existing Book-to-Skill fallback
-    chain remains authoritative.
+    返回的 Markdown 刻意保守：只有当 pdf-inspector 将文档判定为原生文本、
+    没有需走 OCR 的页面或编码问题，且置信度较高时，才认为可用。
+    其余情况只返回元数据，使现有的兜底提取链保持权威。
     """
     try:
         import pdf_inspector
@@ -156,10 +154,9 @@ def _result_from_inspector(
         )
     try:
         file_size_mb = os.path.getsize(input_path) / (1024 * 1024)
-        # Import lazily rather than reaching into the (possibly fake) utils
-        # namespace: existing tests pass a minimal SimpleNamespace as
-        # utils_module, and hashing is a pure function of the file on disk —
-        # it must not depend on which utils object the hook was installed with.
+        # 此处延迟导入，而不从（可能是伪造的）utils 命名空间中取值：
+        # 现有测试会传入一个最小化的 SimpleNamespace 作为 utils_module，
+        # 而哈希只是磁盘文件的纯函数——不应依赖于钩子安装时所用的 utils 对象。
         from book_to_skill.utils import _sha256_file
         file_sha256 = _sha256_file(str(input_path))
     except OSError as exc:
@@ -201,11 +198,11 @@ def _fallback_reason(inspection: dict[str, Any]) -> str:
 
 
 def install_pdf_inspector_hook(utils_module: Any | None = None) -> None:
-    """Wrap ``extract_single_file`` without changing the legacy extractor.
+    """包装 ``extract_single_file``，不改动原有的提取器。
 
-    Text-mode PDFs can take the fast native Markdown path when pdf-inspector says
-    it is safe. Technical PDFs and uncertain documents continue through the
-    existing Docling/pdftotext/pypdf/pdfminer implementation unchanged.
+    当 pdf-inspector 判定安全时，文本模式 PDF 可走原生 Markdown 快速路径。
+    技术类 PDF 与不确定的文档则继续走现有的
+    Docling/pdftotext/pypdf/pdfminer 实现，保持不变。
     """
     if utils_module is None:
         from book_to_skill import utils as utils_module
@@ -244,7 +241,7 @@ def install_pdf_inspector_hook(utils_module: Any | None = None) -> None:
 
 
 def enrich_pdf_inspector_metadata(metadata_path: str | Path | None = None) -> None:
-    """Persist inspection/provenance into the run's existing ``metadata.json``."""
+    """将检查/溯源信息写入本次运行已有的 ``metadata.json``。"""
     if not _INSPECTIONS:
         return
 

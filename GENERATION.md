@@ -1,53 +1,50 @@
 <!--
-This file holds Steps 7 onward: chapter generation, supporting files, the
-master SKILL.md template, the security scan, cleanup/report, the
-Update/Fold-in Workflow, and Quality Rules.
+本文件存放步骤 7 及以后的内容：chapter 生成、配套文件、主 SKILL.md 模板、
+安全扫描、清理/报告、更新/合并工作流以及质量规则。
 
-Load this file at whichever of these happens first:
-  - Step 2.5's cost estimate is confirmed ("proceed" for Full Conversion,
-    or Mode 3's provided-analysis path reaching Step 4), or
-  - Mode 4 (Update/Fold-in) is active and you've reached Step 5's
-    "proceed immediately to the Update/Fold-in Workflow" branch — Mode 4
-    skips Step 2.5 entirely, so don't wait for that gate in this case.
+在以下任一情况最先发生时加载本文件：
+  - 步骤 2.5 的成本估算得到确认（完整转换的 "proceed"，或模式 3 提供的分析路径到达步骤 4），或
+  - 模式 4（更新/合并）已激活，且你已到达步骤 5 的
+    “立即转到更新/合并工作流”分支——模式 4 完全跳过步骤 2.5，
+    因此这种情况下不要等待那个门槛。
 
-Nothing in this file is needed before either of those points — SKILL.md's
-own Steps 0-6 cover input validation, content-type detection, extraction,
-the cost estimate, and destination setup without it.
+在这两个节点之前，本文件中的任何内容都不需要——SKILL.md 自身的
+步骤 0–6 已涵盖输入验证、内容类型检测、提取、成本估算和目标位置设置，无需本文件。
 -->
 
-## Step 7 — Generate chapter summaries
+## 步骤 7 — 生成 chapter 摘要
 
-**TOKEN BUDGET RULE — CRITICAL (adaptive):**
+**token 预算规则——关键（自适应）：**
 
-The per-chapter budget scales with `BOOK_TYPE` and `DEPTH`. Technical chapters need room for code and tables; study depth needs room for worked reasoning. Pick the budget from this matrix:
+每章预算随 `BOOK_TYPE` 和 `DEPTH` 调整。技术类 chapter 需要容纳代码和表格；学习深度需要容纳详细的推理过程。从下表选择预算：
 
 | | `DEPTH=reference` | `DEPTH=study` |
 |---|---|---|
 | `BOOK_TYPE=text` | 800–1,200 tokens | 1,000–1,800 tokens |
 | `BOOK_TYPE=technical` | 1,200–1,800 tokens | 2,000–3,000 tokens |
 
-- These are per-file targets, not hard caps — a dense chapter may run over, a thin one under. Density still beats length (Quality Rule #3): never pad to hit a number.
-- Files are loaded on-demand, so a larger chapter only costs tokens when that chapter is actually read.
-- When in doubt between two cells (e.g. mixed-content book), use the lower budget and let depth come from precision, not volume.
+- 这些是每文件的目标值，不是硬上限——内容密集的章可能超出，单薄的章可能低于。密度仍然胜过长度（质量规则 #3）：绝不为凑数字而灌水。
+- 文件是按需加载的，因此更大的 chapter 只有在实际读取该章时才消耗 token。
+- 在两个格子之间犹豫时（例如混合内容的书籍），选择较低的预算，让深度来自精确性而非篇幅。
 
-**`DEPTH=study` is earned with content, not a bigger number.** The standard section template (Core Idea → Connects To) naturally lands a dense prose chapter around 700–900 tokens. To reach the study budget *honestly* — not by padding — a study-depth chapter must add concrete material:
-- **Reproduce one worked example or artifact** from the chapter (e.g. the example press release, a sample dialogue, a filled-in template, a decision the author walks through) under a `## Worked Example` section. This is the single biggest lever and the main thing a learner returns for.
-- **Expand the "How" of each framework** into explicit steps or criteria, not a one-liner.
-- **Add a short "Why it works / failure mode" note** to the top 1–2 frameworks.
+**`DEPTH=study` 要靠内容赢得，而不是靠更大的数字。** 标准章节模板（核心思想 → 关联）自然会让文字密集的章落在 700–900 tokens 左右。要*诚实地*达到学习预算——不靠灌水——学习深度的章必须补充具体材料：
+- **复现一个完整的示例或产物**（例如示例新闻稿、一段对话、填好的模板、作者逐步推演的决策），放在 `## Worked Example` 小节下。这是最有效的杠杆，也是学习者最常回来看的内容。
+- **把每个框架的“怎么做”展开**为明确的步骤或判断标准，而不是一句话带过。
+- **为前 1–2 个框架补充简短的“为什么有效 / 失败模式”说明**。
 
-**Grounding rule (hard).** Worked examples and framework names come from the chapter text you read, never from memory or outside its span in `full_text.txt`; a famous case the book does not tell is an import. Counts must match both the book's wording and the list you enumerate.
+**证据锚定规则（硬性）。** 完整示例和框架名称必须来自你读到的 chapter 正文，绝不能凭记忆或 `full_text.txt` 中该章范围之外的内容；书里没讲过的著名案例属于外部引入。计数必须同时符合书中的措辞和你枚举出的列表。
 
-If a chapter has no worked example in its text, say so in its Core Idea, omit the `## Worked Example` section, and land below the study floor rather than pad. A `reference`-depth chapter, by contrast, deliberately omits worked examples and keeps only the decision-ready essentials.
+如果某章正文中没有完整示例，请在其核心思想中说明这一点，省略 `## Worked Example` 小节，宁可低于学习预算下限也不要灌水。相比之下，`reference` 深度的章会有意省略完整示例，只保留可用于决策的要点。
 
-For EACH chapter/major section identified in Step 3:
+对于步骤 3 中识别出的每个 chapter/主要部分：
 
-Read the corresponding section of the extracted `full_text.txt` using top-level `chapter_ranges` from `metadata.json` when present (`start_line`/`end_line` are 1-based inclusive, for `sed`/`Read`); otherwise grep for chapter headings. (`sources[].chapter_ranges` use the same fields but line numbers in that source's text only, not the consolidated `full_text.txt`.)
+当 `metadata.json` 中存在顶层 `chapter_ranges` 时，使用它来读取提取出的 `full_text.txt` 中对应的章节（`start_line`/`end_line` 为 1 起始且含端点，适用于 `sed`/`Read`）；否则用 grep 查找 chapter 标题。（`sources[].chapter_ranges` 使用相同字段，但行号只针对该 source 的文本，不是合并后的 `full_text.txt`。）
 
-Create `$SKILLS_HOME/<skill_name>/chapters/ch<NN>-<slug>.md` using the structure below.
+使用下面的结构创建 `$SKILLS_HOME/<skill_name>/chapters/ch<NN>-<slug>.md`。
 
-**Adapt emphasis based on `BOOK_TYPE`:**
-- `technical` → prioritize "Code Examples", "Reference Tables", and "Commands & APIs" sections; preserve exact syntax
-- `text` → prioritize "Frameworks Introduced", "Mental Models", and "Key Takeaways"; skip empty technical sections
+**根据 `BOOK_TYPE` 调整侧重：**
+- `technical` → 优先呈现“Code Examples”、“Reference Tables”和“Commands & APIs”小节；保留精确语法
+- `text` → 优先呈现“Frameworks Introduced”、“Mental Models”和“Key Takeaways”；跳过空的技术小节
 
 ```markdown
 # Chapter N: <Full Title>
@@ -98,49 +95,49 @@ Create `$SKILLS_HOME/<skill_name>/chapters/ch<NN>-<slug>.md` using the structure
 - **<Concept>**: <external concept or standard it connects with>
 ```
 
-After the last chapter file, write `grounding.json` beside `full_text.txt`: `chapters` maps each two-digit number to its 1-based inclusive `start`/`end` line span and `title`; `claims` holds at least one entry per specific-asserting chapter, with `terms` listing every proper noun, framework name and count-carrying phrase it asserts.
+在最后一个 chapter 文件之后，把 `grounding.json` 写到 `full_text.txt` 旁边：`chapters` 将每个两位数字映射到其 1 起始且含端点的 `start`/`end` 行范围以及 `title`；`claims` 为每个做出具体断言的 chapter 至少保存一条记录，其中 `terms` 列出它断言的每个专有名词、框架名称和带数量的短语。
 
 ---
 
-## Step 8 — Generate supporting files
+## 步骤 8 — 生成配套文件
 
 ### glossary.md
-Create `$SKILLS_HOME/<skill_name>/glossary.md`:
-- Every significant term from the book, alphabetically sorted
-- Format: `**Term** — definition (Ch N)`
-- Max 1,500 tokens
+创建 `$SKILLS_HOME/<skill_name>/glossary.md`：
+- 书中每个重要术语，按字母顺序排列
+- 格式：`**Term** — definition (Ch N)`
+- 最多 1,500 tokens
 
 ### patterns.md
-Create `$SKILLS_HOME/<skill_name>/patterns.md`:
-- All concrete techniques, design patterns, algorithms from the book
-- Format: `## Pattern Name\n**When to use**: ...\n**How**: ...\n**Trade-offs**: ...`
-- Max 2,000 tokens
+创建 `$SKILLS_HOME/<skill_name>/patterns.md`：
+- 书中所有具体技巧、设计模式、算法
+- 格式：`## Pattern Name\n**When to use**: ...\n**How**: ...\n**Trade-offs**: ...`
+- 最多 2,000 tokens
 
 ### cheatsheet.md
-Create `$SKILLS_HOME/<skill_name>/cheatsheet.md`:
+创建 `$SKILLS_HOME/<skill_name>/cheatsheet.md`：
 
-**This is the most differentiated layer of the skill — treat it as a reasoning aid, not a keyword list.** Anyone can grep the glossary for a term. The cheatsheet captures the author's *judgment*: the decisions they'd make and why. It's the file that turns "I know the words" into "I'd act the way the author would".
+**这是本 skill 最具差异化的一层——把它当作推理辅助工具，而不是关键词列表。** 任何人都可以 grep 术语表查找术语。速查表捕捉的是作者的*判断*：他们会做怎样的决定以及为什么。正是这个文件把“我认识这些词”变成“我会像作者那样行动”。
 
-Prioritize, in order:
-1. **Decision rules** — "When X, do Y, because Z." The if/then logic the author applies, stated so the reader can apply it without re-reading the book.
-2. **Decision trees / flowcharts** (as nested bullets or a small table) — for choices with more than two branches.
-3. **Trade-off matrices** — competing options scored on the dimensions the author cares about, so the reader can pick under their own constraints.
-4. **Thresholds & defaults** — the specific numbers, ratios, or rules of thumb the author commits to (e.g. "keep functions under ~20 lines", "alert when error budget < 10%").
-5. **Tells & smells** — fast heuristics for recognizing a situation ("if you see X, you're probably in trouble Y").
+按以下顺序确定优先级：
+1. **决策规则** —— “当 X 时，做 Y，因为 Z。”把作者运用的 if/then 逻辑表述出来，让读者无需重读书籍即可应用。
+2. **决策树 / 流程图**（以嵌套列表或小表格呈现）—— 用于分支超过两个的选择。
+3. **权衡矩阵** —— 按作者看重的维度给竞争方案打分，让读者在自己的约束下做选择。
+4. **阈值与默认值** —— 作者明确承诺的具体数字、比例或经验法则（例如“函数保持在约 20 行以内”“错误预算 < 10% 时告警”）。
+5. **迹象与信号** —— 快速识别某种情境的启发式方法（“如果看到 X，你很可能陷入 Y 麻烦”）。
 
-Avoid: bare term→definition rows (that's the glossary), and prose paragraphs (that's the chapters). Every line should help the reader *decide* something.
+避免：光秃秃的 术语→定义 行（那是术语表），以及大段散文（那是 chapter 文件）。每一行都应该帮助读者*做决定*。
 
-- Format mostly as compact tables and decision rules; the content you'd want on a single printed page kept beside you while working.
-- Max 1,200 tokens.
+- 格式以紧凑表格和决策规则为主；内容应像一张放在手边、工作时随时可看的打印页。
+- 最多 1,200 tokens。
 
 ---
 
-## Step 9 — Generate the master SKILL.md
+## 步骤 9 — 生成主 SKILL.md
 
-**CRITICAL TOKEN BUDGET: Keep SKILL.md body under 4,000 tokens.**
-Compaction truncates from the END — put the most important content FIRST.
+**关键 token 预算：SKILL.md 正文保持在 4,000 tokens 以下。**
+上下文压缩会从末尾截断——把最重要的内容放在最前面。
 
-Create `$SKILLS_HOME/<skill_name>/SKILL.md`:
+创建 `$SKILLS_HOME/<skill_name>/SKILL.md`：
 
 ```markdown
 ---
@@ -205,44 +202,44 @@ or ask the agent directly.
 <if images_dropped > 5: state that N source images were not read>
 ```
 
-*(For Mode 2 Search & Read, omit the `Full text:` line and append the provenance & coverage summary from `references/search-and-read.md` under `Scope & Limits`.)*
+*（对于模式 2 搜索与阅读，省略 `Full text:` 行，并把 `references/search-and-read.md` 中的 provenance 与覆盖率摘要附在 `Scope & Limits` 下。）*
 
 ---
 
-## Step 9.5 — Scan the generated skill
+## 步骤 9.5 — 扫描生成的 skill
 
-Before reporting success or loading the skill in another session, run the advisory security scan:
+在报告成功或在另一个会话中加载 skill 之前，运行建议性安全扫描：
 
 ```bash
 SKILL_CONVERTER_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
 "$PYTHON_BIN" "$SKILL_CONVERTER_ROOT/tools/scan_generated_skill.py" "$SKILLS_HOME/<skill_name>"
 ```
 
-If the scanner exits non-zero, stop and ask a human to review its file/line findings. Do not silently rewrite the generated files, and do not load the skill until the findings are resolved or explicitly accepted.
+如果扫描器以非零状态退出，停止并请人工审查其报告的文件/行。不要静默重写生成的文件，在问题被解决或明确接受之前不要加载该 skill。
 
 ---
 
-## Step 9.5b — Ground the skill in the source text
+## 步骤 9.5b — 用源文本锚定 skill
 
 ```bash
 SKILL_CONVERTER_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
 "$PYTHON_BIN" "$SKILL_CONVERTER_ROOT/tools/ground_check.py" "$SKILLS_HOME/<skill_name>" --source "$WORKDIR/full_text.txt" --grounding "$WORKDIR/grounding.json"
 ```
 
-Run it before reporting success: each claim must sit inside its chapter's span in `full_text.txt`, and each Worked Example needs recorded terms. Exit 2 means bad inputs (fix paths or spans); exit 1 means ungrounded: fix the chapter **against the source text**, then re-run. Never edit `grounding.json` to hide a finding; do not hand off the skill until it passes.
+在报告成功之前运行它：每条断言都必须位于 `full_text.txt` 中所属 chapter 的范围内，每个 Worked Example 都需要记录相关术语。退出码 2 表示输入有误（修正路径或行范围）；退出码 1 表示未锚定：请**对照源文本**修正 chapter，然后重新运行。绝不要编辑 `grounding.json` 来掩盖问题；通过之前不要交付该 skill。
 
 ---
 
-## Step 10 — Cleanup and report
+## 步骤 10 — 清理与报告
 
-**First, write the optional provenance manifest** (Mode 1 only; skip when there is no `metadata.json`, e.g. Mode 2). It records each source's `sha256` from the extraction `metadata.json` so the skill can later be traced to its source bytes and generator version. It must run **before** the workdir is removed below. It is metadata only: the skill stays valid without it.
+**首先，写入可选的 provenance 清单**（仅限模式 1；当没有 `metadata.json` 时跳过，例如模式 2）。它记录提取 `metadata.json` 中每个源的 `sha256`，以便日后把 skill 追溯到其源字节和生成器版本。它必须在下面删除 workdir **之前**运行。它只是元数据：没有它 skill 仍然有效。
 
 ```bash
 SKILL_CONVERTER_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
 "$PYTHON_BIN" "$SKILL_CONVERTER_ROOT/tools/write_skill_provenance.py" "$WORKDIR_METADATA_JSON" "$SKILLS_HOME/<skill_name>"
 ```
 
-If the host is Claude Code and `SKILLS_HOME` is `~/.agents/skills` (the default personal install), expose the skill to Claude Code with a symlink — Claude Code only scans `~/.claude/skills`:
+如果宿主是 Claude Code 且 `SKILLS_HOME` 为 `~/.agents/skills`（默认个人安装），需要用符号链接把 skill 暴露给 Claude Code——Claude Code 只扫描 `~/.claude/skills`：
 
 ```bash
 mkdir -p "$HOME/.claude/skills"
@@ -266,13 +263,13 @@ else
 fi
 ```
 
-The real-directory guard is required: `ln -sfn` into an existing real directory would nest the link *inside* it (`~/.claude/skills/<skill_name>/<skill_name>`), leaving Claude Code loading the stale copy. If the user declined the Step 5 migration, skip the symlink and say so in the report — Claude Code keeps using the old directory until it is migrated.
+必须有真实目录保护：对已存在的真实目录执行 `ln -sfn` 会把链接*嵌套到目录内部*（`~/.claude/skills/<skill_name>/<skill_name>`），导致 Claude Code 加载旧的副本。如果用户拒绝了步骤 5 的迁移，跳过符号链接并在报告中说明——在迁移之前 Claude Code 会继续使用旧目录。
 
-**Read the link back before you report anything about it.** The symlink is a claim, not a fact: fill the "Discoverable by" line from `CLAUDE_STATUS` (what is actually on disk), never from "the command was issued". **Do not hard-fail when the link is missing or is a copy** — the skill exists at the hub and every other host still finds it; the honest report is "written to `~/.agents/skills/<skill_name>`; Claude Code will not see it until the link is created", not an abort. (Windows lead, unverified: a directory junction — `mklink /J` in an elevated `cmd`, or `New-Item -ItemType Junction` in PowerShell — needs neither Developer Mode nor a symlink privilege; if you attempt it, it does not change the read-back-then-report rule.)
+**在报告任何关于链接的信息之前，先回读链接。** 符号链接是一种断言，而非事实：要根据 `CLAUDE_STATUS`（磁盘上实际存在的状态）填写“Discoverable by”行，绝不能根据“命令已执行”来填写。链接缺失或只是副本时**不要硬失败**——skill 存在于中心目录，其他所有宿主仍然能找到它；诚实的报告应是“已写入 `~/.agents/skills/<skill_name>`；在链接创建之前 Claude Code 看不到它”，而不是中止。（Windows 主导者注，未验证：目录 junction——在提权的 `cmd` 中使用 `mklink /J`，或在 PowerShell 中使用 `New-Item -ItemType Junction`——既不需要开发者模式也不需要符号链接权限；如果你尝试它，并不会改变“先回读再报告”的规则。）
 
-Skip this when the user chose a host-private or project-local root (Step 5, rules 3-4).
+如果用户选择了宿主私有或项目本地根目录，跳过此步（步骤 5，规则 3-4）。
 
-Then clean up the extraction workdir:
+然后清理提取工作目录：
 
 ```bash
 PYTHON_BIN="${PYTHON_BIN:-python3}"
@@ -289,7 +286,7 @@ directory you did not create: another extraction may be running beside yours.
 rm -rf "$WORKDIR"
 ```
 
-Equivalently, if you still have the metadata file:
+等价地，如果你还保留着元数据文件：
 
 ```bash
 "$PYTHON_BIN" - "$WORKDIR_METADATA_JSON" <<'PY'
@@ -305,123 +302,126 @@ if workdir:
 PY
 ```
 
-Older copies of this file removed a single fixed `book_skill_work` directory. That path is
-no longer used, so such a cleanup is now a harmless no-op rather than something that could
-delete a concurrent run's output.
+本文件的旧版本会删除一个固定的 `book_skill_work` 目录。该路径已不再使用，因此这种清理现在只是无害的空操作，而不会误删并发运行的输出。
 
-Then report to the user:
+然后向用户报告：
 
 ```
-✅ Skill created: $SKILLS_HOME/<skill_name>/
+✅ Skill 已创建：$SKILLS_HOME/<skill_name>/
 
-📚 Book: <Full Title> — <Author>
-📄 Pages: ~<N> | Chapters: <N>
+📚 书籍：<Full Title> — <Author>
+📄 页数：~<N> | chapter 数：<N>
 
-Files generated:
-  SKILL.md         — core frameworks + index   (~X tokens)
-  chapters/        — <N> chapter summaries     (~X tokens each, ~X total)
-  glossary.md      — key terms                 (~X tokens)
-  patterns.md      — techniques & patterns     (~X tokens)
-  cheatsheet.md    — quick reference           (~X tokens)
+生成的文件：
+  SKILL.md         — 核心框架 + 索引   (~X tokens)
+  chapters/        — <N> 个 chapter 摘要     (每个 ~X tokens，共 ~X)
+  glossary.md      — 关键术语                 (~X tokens)
+  patterns.md      — 技巧与模式     (~X tokens)
+  cheatsheet.md    — 快速参考           (~X tokens)
   ─────────────────────────────────────────────────────
-  Total skill size: ~X tokens (loaded on-demand, not all at once)
+  skill 总大小：~X tokens（按需加载，并非一次性全部载入）
 
-💡 Tip: check your agent's session cost/usage command to see actual token usage.
+💡 提示：查看你 agent 的会话成本/用量命令，了解实际 token 使用情况。
 
-Usage:
-  Ask for <skill_name>                  → load core frameworks
-  Ask <skill_name> about <topic>        → find and explain a topic
-  Ask <skill_name> for ch<N>            → dive into a specific chapter
+用法：
+  请求 <skill_name>                  → 加载核心框架
+  向 <skill_name> 询问 <topic>        → 查找并解释某个主题
+  向 <skill_name> 请求 ch<N>            → 深入某个具体 chapter
 
-Discoverable by: <only what is true for the chosen destination — see below>
+可被发现于：<仅填写对所选目标位置成立的事实——见下文>
 
-Somewhere else?  mv ~/.agents/skills/<skill_name> <dest_root>/<skill_name> \
+想放到别处？  mv ~/.agents/skills/<skill_name> <dest_root>/<skill_name> \
                    && ln -sfn <dest_root>/<skill_name> ~/.claude/skills/<skill_name>
 
-Prompted for permission on every file? That is your host gating writes outside the
-working directory. Say "save it in this project" and re-run to write inside it.
+每个文件都提示授权？这是宿主对工作目录之外写入的限制。说“保存在这个项目中”并重新运行，即可写入项目内部。
 
-Reload (if your agent doesn't auto-detect new skills):
+重新加载（如果你的 agent 不自动检测新 skill）：
   GitHub Copilot CLI:  /skills reload
-  Claude Code:         restart the session
-  Amp:                 restart the session
-  Hermes Agent:         start a new session
-  OpenClaw:             openclaw skills list (new session if watcher disabled)
-  OpenCode:             start a new session
+  Claude Code:         重启会话
+  Amp:                 重启会话
+  Hermes Agent:        开启新会话
+  OpenClaw:            openclaw skills list（若监视器关闭则开启新会话）
+  OpenCode:            开启新会话
 ```
 
-Fill the "Discoverable by" line from `CLAUDE_STATUS` (the read-back result), never from the fact that `ln` ran — for `~/.agents/skills` installs:
-- `linked` → "Copilot CLI, Amp, Codex (natively); Claude Code via symlink ~/.claude/skills/<skill_name>"
-- `skipped-realdir` → "Copilot CLI, Amp, Codex (natively); **NOT** Claude Code — migrate the real directory at ~/.claude/skills/<skill_name> first"
-- `copy` or `absent` → "Copilot CLI, Amp, Codex (natively); **NOT** Claude Code — the host could not create the symlink (a plain copy drifts on the next Update/Fold-in). Enable Developer Mode / create the link manually, or run the skill from ~/.agents/skills"
-- Hermes Agent personal root → "Hermes Agent (from `$HERMES_HOME/skills/<category>`)"; no symlink claim, and no cross-agent claim, because the other hosts do not scan the Hermes root
-- other host-private or project-local root → name only the host(s) that scan that root; no symlink claim
+“Discoverable by”行要根据 `CLAUDE_STATUS`（回读结果）填写，绝不能根据 `ln` 是否执行过填写——对于 `~/.agents/skills` 安装：
+- `linked` → “Copilot CLI、Amp、Codex（原生）；Claude Code 通过符号链接 ~/.claude/skills/<skill_name>”
+- `skipped-realdir` → “Copilot CLI、Amp、Codex（原生）；**不支持** Claude Code——请先迁移 ~/.claude/skills/<skill_name> 处的真实目录”
+- `copy` 或 `absent` → “Copilot CLI、Amp、Codex（原生）；**不支持** Claude Code——宿主无法创建符号链接（普通副本在下一次更新/合并时会漂移）。请启用开发者模式 / 手动创建链接，或直接从 ~/.agents/skills 运行该 skill”
+- Hermes Agent 个人根目录 → “Hermes Agent（来自 `$HERMES_HOME/skills/<category>`）”；不要声称有符号链接，也不要声称跨 agent 可用，因为其他宿主不扫描 Hermes 根目录
+- 其他宿主私有或项目本地根目录 → 只列出扫描该根目录的宿主；不要声称有符号链接
 
-The "Somewhere else?" relocation line must be correct for the path actually taken, so it never breaks the symlink the run just created. **`mv` always targets the final skill directory, `<dest_root>/<skill_name>`, never `<dest_root>` itself.** `mv ~/.agents/skills/mybook ~/.copilot/skills && ln -sfn ~/.copilot/skills ~/.claude/skills/mybook` reads as valid and is not: the skill lands at `~/.copilot/skills/mybook` while the link points one level up at the root, so Claude Code resolves to a directory with no `SKILL.md`, which is the exact breakage this line exists to avoid. Substitute the destination the user actually named, so the printed command carries real paths and there is nothing left to interpret:
-- `~/.agents/skills` + symlink → `mv ~/.agents/skills/<skill_name> <dest_root>/<skill_name> && ln -sfn <dest_root>/<skill_name> ~/.claude/skills/<skill_name>`
-- host-private root, Hermes Agent included → `mv <src_root>/<skill_name> <dest_root>/<skill_name>`
-- project-local root → `mv <project_root>/<skill_name> <dest_root>/<skill_name>`
+“Somewhere else?” 迁移行必须对实际采用的路径正确，以免破坏本次运行刚创建的符号链接。**`mv` 的目标始终是最终的 skill 目录 `<dest_root>/<skill_name>`，绝不是 `<dest_root>` 本身。** `mv ~/.agents/skills/mybook ~/.copilot/skills && ln -sfn ~/.copilot/skills ~/.claude/skills/mybook` 看起来合理但其实错误：skill 会落在 `~/.copilot/skills/mybook`，而链接指向上一级的根目录，因此 Claude Code 解析到一个没有 `SKILL.md` 的目录——这正是该行要避免的破坏。请替换为用户实际给出的目标，让打印出的命令带上真实路径，不留任何需要解释的余地：
+- `~/.agents/skills` + 符号链接 → `mv ~/.agents/skills/<skill_name> <dest_root>/<skill_name> && ln -sfn <dest_root>/<skill_name> ~/.claude/skills/<skill_name>`
+- 宿主私有根目录（包括 Hermes Agent）→ `mv <src_root>/<skill_name> <dest_root>/<skill_name>`
+- 项目本地根目录 → `mv <project_root>/<skill_name> <dest_root>/<skill_name>`
 
-The "Prompted for permission on every file?" line is the answer to a host that gates writes outside the working directory (any personal-scope root is out-of-cwd): the destination was announced above, and the one-line fix — re-run asking for the project-local root — sits next to it. Keep it only for personal-scope installs; drop it when the user already chose project-local.
-
----
-
-## Update / Fold-in Workflow
-
-When performing an Update/Fold-in operation on an existing skill at `$SKILLS_HOME/<skill_name>/`:
-
-### 1. Read Existing Skill Structure
-Read and parse the existing skill's files:
-- Read `$SKILLS_HOME/<skill_name>/SKILL.md` to parse the existing **Chapter Index**, **Topic Index**, metadata (author, total chapters), and **Core Frameworks**.
-- List all files in `$SKILLS_HOME/<skill_name>/chapters/` to find the highest chapter number (e.g. `ch12`).
-- Read `$SKILLS_HOME/<skill_name>/glossary.md`, `$SKILLS_HOME/<skill_name>/patterns.md`, and `$SKILLS_HOME/<skill_name>/cheatsheet.md` to see what terms and frameworks are already indexed.
-
-### 2. Match Content & Identify Revisions vs. Additions
-Analyze the new extracted text in this run's `full_text.txt` (the `Text ->` path from the extraction output) to identify if the new content represents:
-- **Updates/Revisions to existing chapters**: If a section of the new content directly updates or expands an existing chapter's topic, read the existing chapter file, merge the new details into it, and rewrite the file.
-- **New additions**: If the content introduces new chapters, papers, or separate sections, create **new chapter summary files** under `chapters/`. Start numbering these files after the highest existing chapter number (e.g. if the existing chapters stop at `ch12`, create `ch13-*.md`, `ch14-*.md`, etc.).
-
-### 3. Generate or Update Chapter Summary Files
-For each new or revised chapter:
-- Read the corresponding section of the extracted new text.
-- Follow the formatting guidelines in **Step 7** to build the summary.
-- Write/update the file in `$SKILLS_HOME/<skill_name>/chapters/`.
-
-### 4. Merge Supporting Files
-- **Merge glossary.md**:
-  - Read the existing `$SKILLS_HOME/<skill_name>/glossary.md`.
-  - Extract all new terms and definitions from the new content (Step 8 glossary guidelines).
-  - Combine and alphabetize the list of existing and new terms.
-  - If a term already exists, append the new chapter/source references to it (e.g. `**Term** — definition (Ch 4, Ch 13)`).
-  - Rewrite `$SKILLS_HOME/<skill_name>/glossary.md` with the fully merged, alphabetized list.
-- **Merge patterns.md**:
-  - Read existing `$SKILLS_HOME/<skill_name>/patterns.md`.
-  - Extract any new techniques, algorithms, or patterns from the new content.
-  - Append the new patterns, ensuring consistent formatting, and keeping the total length concise (under 2,500 tokens).
-- **Merge cheatsheet.md**:
-  - Read existing `$SKILLS_HOME/<skill_name>/cheatsheet.md`.
-  - Extract new comparison rules, decision tables, or parameter guides.
-  - Integrate them cleanly into the cheatsheet structure.
-
-### 5. Re-generate the Master SKILL.md
-Update the master skill file `$SKILLS_HOME/<skill_name>/SKILL.md`:
-- **Metadata**: Increment the chapter count, update the estimated page count, and add the new source names if appropriate. Update the `Generated` date to the current date.
-- **Core Frameworks**: Fold in the most high-impact mental models or principles from the new content (ensuring the overall file remains under 4,000 tokens).
-- **Chapter Index**: Append the new chapters to the index table, linking to the newly created files.
-- **Topic Index**: Merge the new topics alphabetically. If an existing topic is also covered in the new chapters, append the new chapter links to its line (e.g. `- **Topic** → ch05, ch13`).
-
-### 6. Scan, Cleanup, and Report
-Once the files are successfully written and merged, run **Step 9.5**, then proceed to **Step 10** to perform cleanup and print a custom update report summarizing the newly added chapters, merged glossary terms, and updated indices. Keep the closing report local to the skill folder — no repository or distribution steps.
+“每个文件都提示授权？”这一行是对限制工作目录之外写入的宿主的回答（任何个人范围根目录都在 cwd 之外）：目标位置已在上面公布，一行修复方案——重新运行时请求项目本地根目录——就在旁边。仅对个人范围安装保留该行；当用户已选择项目本地时删除它。
 
 ---
 
-## Quality Rules
+## 更新 / 合并工作流
 
-1. **Extract structure, not summaries** — capture named frameworks, exact formulations, anti-patterns; not chapter recaps
-2. **Preserve the author's precision** — "The 5 Whys" ≠ "ask why multiple times"; keep exact naming
-3. **Density over completeness** — a 1,000-token summary beats a 10,000-token excerpt
-4. **Practitioner voice** — write "Use X when Y", not "The book explains X"
-5. **Front-load SKILL.md** — compaction keeps the first 5,000 tokens; most important content comes first
-6. **Chapter files are on-demand** — they don't count against skill budget until loaded
-7. **Never copy raw book text** — always synthesize, summarize, extract signal
-8. **Topic index is critical** — it's how the agent navigates to the right chapter file
+对 `$SKILLS_HOME/<skill_name>/` 处的已有 skill 执行更新/合并操作时：
+
+### 1. 读取已有 skill 结构
+
+读取并解析已有 skill 的文件：
+- 读取 `$SKILLS_HOME/<skill_name>/SKILL.md`，解析已有的**章节索引**、**主题索引**、元数据（作者、总章节数）和**核心框架**。
+- 列出 `$SKILLS_HOME/<skill_name>/chapters/` 中的所有文件，找出最大章节号（例如 `ch12`）。
+- 读取 `$SKILLS_HOME/<skill_name>/glossary.md`、`$SKILLS_HOME/<skill_name>/patterns.md` 和 `$SKILLS_HOME/<skill_name>/cheatsheet.md`，查看已索引了哪些术语和框架。
+
+### 2. 匹配内容并识别修订与新增
+
+分析本次运行 `full_text.txt`（提取输出中的 `Text ->` 路径）中新提取的文本，判断新内容属于：
+- **对已有章节的更新/修订**：如果新内容中的某部分直接更新或扩展了已有 chapter 的主题，读取该 chapter 文件，把新细节合并进去，并重写该文件。
+- **新增内容**：如果内容引入了新的 chapter、论文或独立小节，在 `chapters/` 下创建**新的 chapter 摘要文件**。编号从已有最大章节号之后开始（例如已有章节止于 `ch12`，则创建 `ch13-*.md`、`ch14-*.md` 等）。
+
+### 3. 生成或更新 chapter 摘要文件
+
+对于每个新增或修订的 chapter：
+- 读取新提取文本中对应的章节。
+- 按照**步骤 7**的格式指南构建摘要。
+- 把文件写入/更新到 `$SKILLS_HOME/<skill_name>/chapters/`。
+
+### 4. 合并配套文件
+
+- **合并 glossary.md**：
+  - 读取已有的 `$SKILLS_HOME/<skill_name>/glossary.md`。
+  - 从新内容中提取所有新术语和定义（步骤 8 的术语表指南）。
+  - 合并已有术语和新术语，并按字母顺序排列。
+  - 如果某个术语已存在，为其追加新的 chapter/source 引用（例如 `**Term** — definition (Ch 4, Ch 13)`）。
+  - 用完整合并且按字母排序的列表重写 `$SKILLS_HOME/<skill_name>/glossary.md`。
+- **合并 patterns.md**：
+  - 读取已有的 `$SKILLS_HOME/<skill_name>/patterns.md`。
+  - 从新内容中提取任何新技巧、算法或模式。
+  - 追加新模式，确保格式一致，并保持总长度简洁（低于 2,500 tokens）。
+- **合并 cheatsheet.md**：
+  - 读取已有的 `$SKILLS_HOME/<skill_name>/cheatsheet.md`。
+  - 提取新的比较规则、决策表或参数指南。
+  - 把它们干净地整合进速查表结构。
+
+### 5. 重新生成主 SKILL.md
+
+更新主 skill 文件 `$SKILLS_HOME/<skill_name>/SKILL.md`：
+- **元数据**：增加 chapter 数、更新估算页数，并酌情添加新源名称。把 `Generated` 日期更新为当前日期。
+- **核心框架**：把新内容中影响最大的心智模型或原则合并进来（确保整个文件仍在 4,000 tokens 以下）。
+- **章节索引**：把新 chapter 追加到索引表中，链接到新创建的文件。
+- **主题索引**：按字母顺序合并新主题。如果某个已有主题也被新 chapter 覆盖，在其行上追加新的 chapter 链接（例如 `- **Topic** → ch05, ch13`）。
+
+### 6. 扫描、清理与报告
+
+文件成功写入并合并后，运行**步骤 9.5**，然后进入**步骤 10**执行清理，并打印自定义更新报告，总结新增的 chapter、合并的术语表条目和更新后的索引。保持收尾报告位于 skill 文件夹本地——不要执行任何仓库或分发步骤。
+
+---
+
+## 质量规则
+
+1. **提取结构，而非摘要** —— 捕获命名框架、精确表述、反模式；不是章节复述
+2. **保留作者的精确性** —— “The 5 Whys” ≠ “多次追问为什么”；保留确切命名
+3. **密度胜过完整性** —— 1,000-token 的摘要胜过 10,000-token 的摘录
+4. **实践者语气** —— 写“当 Y 时用 X”，而不是“书中解释了 X”
+5. **SKILL.md 内容前置** —— 压缩会保留前 5,000 tokens；最重要的内容放在最前面
+6. **chapter 文件按需加载** —— 在加载之前不计入 skill 预算
+7. **绝不复制原始书籍文本** —— 始终综合、概括、提取信号
+8. **主题索引至关重要** —— agent 靠它导航到正确的 chapter 文件

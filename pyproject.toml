@@ -3,15 +3,15 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "book-to-skill"
+name = "book-skill-forge"
 version = "2.1.0"
-description = "Convert books and documents into structured, on-demand agent skills."
+description = "将书籍与文档转换为结构化、按需调用的 agent skill。"
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
 
 [project.scripts]
-book-to-skill = "book_to_skill.cli:main"
+book-skill-forge = "book_to_skill.cli:main"
 
 [project.optional-dependencies]
 html = ["trafilatura"]

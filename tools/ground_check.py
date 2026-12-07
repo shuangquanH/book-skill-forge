@@ -1,37 +1,33 @@
 #!/usr/bin/env python3
-"""Ground a generated skill in the extracted source text (fidelity gate).
+"""将生成的 skill 与提取出的源文本对照核验（保真门禁）。
 
-Companion to scan_generated_skill.py: the security scanner looks for prompt
-injection; this checker verifies that what the skill asserts about the book
-actually appears in the extracted full text, and that a number agrees with the
-list that follows it. It exists because one-shot generation of chapter
-summaries (Step 7) can fill a demanded 'Worked Example' slot or a taxonomy
-count from the model's memory instead of from the chapter text it was given.
+作为 scan_generated_skill.py 的配套工具：安全扫描器查找提示词注入，
+本检查器则验证 skill 中关于书籍的论断确实出现在提取的全文中，
+且数字与其后跟随的列表一致。之所以需要它，是因为一次性生成章节摘要（第 7 步）时，
+可能会用模型记忆填充所要求的 'Worked Example' 位置或分类计数，
+而不是依据所给的章节文本。
 
-Checks:
-  * claim audit - every grounding claim's terms must occur inside the line
-    span of its declared chapter in the source (form-feed page breaks never
-    merge, so a phrase cannot be found across a page boundary).
-  * worked-example provenance - a chapter file that contains a 'Worked
-    Example' section must have at least one grounding claim recording terms
-    for it (forces the generator to state where the example came from).
-  * count-vs-list - 'two prescriptive (Design, Planning, Positioning)' lists
-    three items; when a numeral introduces a parenthesised list of a different
-    size this is a memory error, not a style choice.
+检查项：
+  * claim audit —— 每条 grounding claim 的词项都必须出现在其声明章节在源文本的行号范围内
+    （换页符不会合并，因此无法跨页边界拼出某个短语）。
+  * worked-example provenance —— 含有 'Worked Example' 小节的章节文件，
+    必须至少有一条 grounding claim 记录其词项（迫使生成方说明示例来源）。
+  * count-vs-list —— 'two prescriptive (Design, Planning, Positioning)' 却列了三项；
+    当数字引出的括号列表与其数量不符时，这是记忆错误，而非风格选择。
 
-Usage: python3 tools/ground_check.py SKILL_DIR --source FULL_TEXT --grounding GROUNDING_JSON
+用法：python3 tools/ground_check.py SKILL_DIR --source FULL_TEXT --grounding GROUNDING_JSON
 
-grounding.json is written by the generator beside full_text.txt in the work
-directory (see Step 7 / Step 9.5b of SKILL.md):
+grounding.json 由生成方写入工作目录中 full_text.txt 的旁边
+（见 SKILL.md 的第 7 步 / 第 9.5b 步）：
 
   {
     'chapters': {'01': {'start': 1183, 'end': 4152, 'title': 'The ...'}, ...},
     'claims':   [{'id': 'c01', 'chapter': '01', 'claim': '...', 'terms': [...]}]
   }
 
-start/end are 1-based inclusive line numbers in full_text.txt.
+start/end 是 full_text.txt 中从 1 开始、含端点的行号。
 
-Exit status: 0 = grounded, 1 = findings to fix against the source, 2 = bad input.
+退出码：0 = 已核验，1 = 有需针对源文本修正的问题，2 = 输入有误。
 """
 
 from __future__ import annotations
@@ -46,7 +42,7 @@ from pathlib import Path
 
 @dataclass
 class Finding:
-    """One fidelity error: kind, file, 1-based line, and a fixable message."""
+    """一条保真错误：类型、文件、从 1 开始的行号，以及可据以修复的消息。"""
 
     kind: str
     path: str
@@ -55,7 +51,7 @@ class Finding:
 
 
 class GroundingError(Exception):
-    """Raised when the inputs cannot be read or the manifest is malformed."""
+    """当输入无法读取或清单格式有误时抛出。"""
 
 
 NUMERALS = {
@@ -77,11 +73,11 @@ _HYPHEN_BREAK = re.compile(r'(\w)- (\w)')
 
 
 def _norm(text):
-    """Normalize extraction artifacts and whitespace for term search.
+    """为词项检索规范化提取产物与空白。
 
-    pdftotext emits a typographic apostrophe (U+2019) for the author's ASCII one,
-    and a line-wrapped word as 'coun- ter'. Both are undone here, so a real phrase
-    is not rejected for typography. A hyphen with no space ('well-known') is kept.
+    pdftotext 会把作者原本的 ASCII 撇号输出为排版撇号（U+2019），
+    并把跨行断开的词写成 'coun- ter'。此处将两者还原，使真实短语不会因排版差异被拒。
+    无空格的连字符（'well-known'）则予以保留。
     """
     text = text.replace('\u2019', "'").replace('\u2018', "'")
     text = _HYPHEN_BREAK.sub(r'\1\2', text)
@@ -114,7 +110,7 @@ def _load_source(path):
 
 
 def _page_line_ranges(pages):
-    """Return (start_line, end_line) per page; lines are 1-based and inclusive."""
+    """返回每页的 (start_line, end_line)；行号从 1 开始且含端点。"""
     ranges = []
     cursor = 1
     for page in pages:
@@ -132,8 +128,8 @@ def _spans_overlap(page_start, page_end, span_start, span_end):
 
 
 def _split_list_items(inner):
-    """Split a parenthesised list on top-level commas, honouring one final
-    ' and ' (e.g. '(a, b and c)' is three items). Returns [] when ambiguous."""
+    """按顶层逗号拆分括号列表，并识别最后一个 ' and '
+    （例如 '(a, b and c)' 是三项）。存在歧义时返回 []。"""
     items = [part.strip() for part in inner.split(',')]
     items = [item for item in items if item]
     if not items:
@@ -145,7 +141,7 @@ def _split_list_items(inner):
 
 
 def audit_claims(manifest, pages, ranges):
-    """Verdict per claim: SUPPORTED / WRONG_CHAPTER / UNFOUND (as Findings)."""
+    """对每条 claim 的判定：SUPPORTED / WRONG_CHAPTER / UNFOUND（以 Finding 形式返回）。"""
     findings = []
     chapters = manifest.get('chapters') or {}
     claims = manifest.get('claims') or []
@@ -201,10 +197,9 @@ def audit_claims(manifest, pages, ranges):
 
 
 def _skill_markdown(skill_dir):
-    """Markdown files the gate reads. A symlink here means the check cannot
-    see the real file, so it is refused rather than followed (exit 2), the same
-    verdict scan_generated_skill.py gives. Following it would read text from
-    outside the skill directory."""
+    """门禁读取的 Markdown 文件。此处若出现符号链接，意味着检查看不到真实文件，
+    因此予以拒绝而非跟随（退出码 2），与 scan_generated_skill.py 的判定一致。
+    跟随符号链接会读取到 skill 目录之外的文本。"""
     files = [skill_dir / name for name in _ALL_MD if (skill_dir / name).exists()]
     chapter_dir = skill_dir / 'chapters'
     if chapter_dir.exists():
@@ -219,8 +214,8 @@ def _skill_markdown(skill_dir):
 
 
 def audit_worked_examples(manifest, skill_dir, findings):
-    """A 'Worked Example' section must have at least one grounding claim whose
-    chapter it belongs to, so the generator has stated what to verify."""
+    """'Worked Example' 小节必须至少有一条属于其章节的 grounding claim，
+    以确保生成方已说明需要核验的内容。"""
     chapters = manifest.get('chapters') or {}
     expected_ids = {str(int(key)) for key in chapters}
     claimed_ids = {str(int(c.get('chapter', '0'))) for c in (manifest.get('claims') or [])}
@@ -243,8 +238,8 @@ def audit_worked_examples(manifest, skill_dir, findings):
 
 
 def audit_count_lists(skill_dir, findings):
-    """Scan every Markdown file for 'N word (a, b, c)' where the list size and
-    the numeral disagree - the count was produced from memory, not the text."""
+    """扫描每个 Markdown 文件中的 'N word (a, b, c)' 形式，找出列表项数与
+    数字不一致的情况——该计数来自模型记忆，而非文本本身。"""
     for file in _skill_markdown(skill_dir):
         try:
             text = file.read_text(encoding='utf-8', errors='replace')
@@ -267,7 +262,7 @@ def audit_count_lists(skill_dir, findings):
 
 
 def ground_skill(skill_dir, source, grounding):
-    """Audit a generated skill dir against the source and grounding manifest."""
+    """依据源文本和 grounding 清单核验生成的 skill 目录。"""
     skill_dir = Path(skill_dir)
     manifest = _load_json(grounding)
     if 'chapters' not in manifest:

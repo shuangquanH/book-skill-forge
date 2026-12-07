@@ -1,16 +1,16 @@
-"""Offline, prose-free provenance metadata builder and Markdown renderer (Contract D)."""
+"""离线的、不含正文的溯源元数据构建器与 Markdown 渲染器（Contract D）。"""
 
 from __future__ import annotations
 
 import re
 from typing import Any
 
-from book_to_skill.remote.coverage import (
+from book_to_skill.coverage import (
     COVERAGE_REPORT_KEYS,
     build_coverage_report,
     format_coverage_summary,
 )
-from book_to_skill.remote.policy import resolve_publish_visibility
+from book_to_skill.policy import resolve_publish_visibility
 from book_to_skill.sanitize import sanitize_extracted_text
 
 STORAGE_MODE = "incremental_ephemeral_no_full_text"
@@ -46,7 +46,7 @@ __all__ = [
 
 
 def _clean_text(value: Any) -> str:
-    """Normalize a scalar value into single-line sanitized text."""
+    """将标量值规范化为单行净化文本。"""
     if value is None or isinstance(value, bool):
         return ""
     sanitized, _ = sanitize_extracted_text(str(value))
@@ -54,13 +54,13 @@ def _clean_text(value: Any) -> str:
 
 
 def _clean_optional_text(value: Any) -> str | None:
-    """Normalize optional metadata text, returning None when absent or empty."""
+    """规范化可选元数据文本；缺失或为空时返回 None。"""
     cleaned = _clean_text(value)
     return cleaned if cleaned else None
 
 
 def _normalize_authors(raw_authors: Any) -> list[str]:
-    """Normalize and deduplicate author names into a sanitized list."""
+    """规范化作者姓名并去重，生成净化后的列表。"""
     if raw_authors is None:
         return []
     if isinstance(raw_authors, str):
@@ -87,7 +87,7 @@ def _normalize_authors(raw_authors: Any) -> list[str]:
 
 
 def _normalize_year(value: Any) -> int | None:
-    """Extract an integer publication year if valid, else None."""
+    """提取有效的整数出版年份，否则返回 None。"""
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, int):
@@ -100,7 +100,7 @@ def _normalize_year(value: Any) -> int | None:
 
 
 def _normalize_identifiers(primary: Any, fallback: Any) -> dict[str, Any]:
-    """Normalize ISBN list and DOI string from candidate or session work metadata."""
+    """从候选作品或会话作品元数据中规范化 ISBN 列表与 DOI 字符串。"""
     isbns: list[str] = []
     seen_isbns: set[str] = set()
     doi: str | None = None
@@ -127,7 +127,7 @@ def _normalize_identifiers(primary: Any, fallback: Any) -> dict[str, Any]:
 
 
 def _scrub_section_entries(entries: Any) -> list[Any]:
-    """Sanitize section entries while stripping any forbidden prose keys."""
+    """净化章节条目，同时剔除任何被禁用的正文字段键。"""
     if not isinstance(entries, list):
         return []
     scrubbed: list[Any] = []
@@ -152,7 +152,7 @@ def _scrub_section_entries(entries: Any) -> list[Any]:
 
 
 def _sanitize_coverage_payload(coverage: dict[str, Any]) -> dict[str, Any]:
-    """Extract only Contract D coverage fields and strip any stray prose keys."""
+    """仅提取 Contract D 的覆盖率字段，并剔除任何混入的正文字段键。"""
     def _non_neg_int(val: Any) -> int:
         if isinstance(val, int) and not isinstance(val, bool) and val >= 0:
             return val
@@ -183,7 +183,7 @@ def _sanitize_coverage_payload(coverage: dict[str, Any]) -> dict[str, Any]:
 
 
 def _assert_no_prose_keys(node: Any) -> None:
-    """Defense-in-depth check verifying zero forbidden prose keys exist anywhere."""
+    """纵深防御检查，确认任何位置都不存在被禁用的正文字段键。"""
     if isinstance(node, dict):
         for key, value in node.items():
             if isinstance(key, str) and key.strip().casefold() in FORBIDDEN_PROSE_KEYS:
@@ -202,7 +202,7 @@ def build_remote_provenance(
     *,
     requested_visibility: str | None = None,
 ) -> dict[str, Any]:
-    """Build prose-free remote provenance metadata from candidate, session, policy, and coverage."""
+    """依据候选作品、会话、策略与覆盖率构建不含正文的远端溯源元数据。"""
     if not isinstance(candidate, dict):
         raise ValueError(f"candidate must be a dict, got {type(candidate).__name__}")
     if not isinstance(session, dict):
@@ -277,7 +277,7 @@ def build_remote_provenance(
 
 
 def render_provenance_markdown(provenance: dict[str, Any]) -> str:
-    """Render a compact Markdown provenance and coverage section for Scope & Limits / Step 10."""
+    """为“范围与限制”/第 10 步渲染紧凑的 Markdown 溯源与覆盖率小节。"""
     if not isinstance(provenance, dict):
         raise ValueError(f"provenance must be a dict, got {type(provenance).__name__}")
 

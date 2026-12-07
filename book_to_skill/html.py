@@ -2,19 +2,17 @@ from __future__ import annotations
 
 import html
 import html.parser
-from book_to_skill.parsers.text import read_text_file
+from book_to_skill.text import read_text_file
 
 
 class _HTMLTextExtractor(html.parser.HTMLParser):
-    """Minimal HTML → plain text converter using stdlib only."""
+    """仅使用标准库的最小化 HTML → 纯文本转换器。"""
 
     SKIP_TAGS = {"script", "style", "head"}
 
-    # Block-level elements. A boundary is emitted both when they open and when
-    # they CLOSE — closing matters, because without it the text of two adjacent
-    # blocks concatenates ("<h2>Chapter 1</h2>Intro" -> "Chapter 1Intro"), which
-    # destroys chapter detection: _EXPLICIT_CHAPTER requires a word boundary
-    # after the number, and "1I" has none.
+    # 块级元素。在它们打开和关闭时都会产生边界——关闭时的边界很重要，
+    # 否则相邻两个块的文本会拼接在一起（"<h2>Chapter 1</h2>Intro" -> "Chapter 1Intro"），
+    # 从而破坏章节检测：_EXPLICIT_CHAPTER 要求数字后有词边界，而 "1I" 没有。
     BLOCK_TAGS = frozenset({
         "address", "article", "aside", "blockquote", "br", "dd", "details",
         "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer",
@@ -22,24 +20,23 @@ class _HTMLTextExtractor(html.parser.HTMLParser):
         "li", "main", "nav", "ol", "p", "pre", "section", "table", "tbody",
         "tfoot", "thead", "tr", "ul",
     })
-    # Table cells are separated by a tab rather than a newline so a row stays on
-    # one line — the same convention the stdlib DOCX fallback already uses for
-    # tab-joined table rows, and what keeps a table-formatted table of contents
-    # ("Chapter 1 | Introduction | 1") parseable as a single heading line.
+    # 表格单元格以制表符而非换行分隔，使一行保持在同一行——
+    # 这与标准库 DOCX 回退路径对制表符连接的表格行所采用的约定一致，
+    # 也让表格形式的目录（"Chapter 1 | Introduction | 1"）仍可作为单行标题解析。
     CELL_TAGS = frozenset({"td", "th"})
 
     def __init__(self):
         super().__init__()
         self._parts: list[str] = []
         self._skip_depth = 0
-        # Strongest boundary awaiting the next non-blank text run. Deferring it
-        # (instead of appending immediately) means nested blocks such as
-        # "<div><p>x" collapse to one separator rather than a run of blank lines.
+        # 等待下一段非空文本的最强边界。延迟处理（而非立即追加）
+        # 意味着诸如 "<div><p>x" 的嵌套块只产生一个分隔符，
+        # 而不是一串空行。
         self._pending = ""
 
     def _mark(self, separator: str) -> None:
-        # "\n" outranks "\t": a row/block boundary must not be downgraded to a
-        # cell boundary by a <td> that opens straight after a <tr>.
+        # "\n" 优先于 "\t"：行/块边界不得被紧接 <tr> 打开的 <td>
+        # 降级为单元格边界。
         if separator == "\n" or not self._pending:
             self._pending = separator
 
@@ -66,27 +63,25 @@ class _HTMLTextExtractor(html.parser.HTMLParser):
             return
         if self._pending:
             if not data.strip():
-                # Whitespace-only text between tags is layout indentation. It
-                # cannot satisfy a pending boundary, and emitting it before the
-                # boundary would just add trailing spaces — drop it and keep
-                # waiting for real content.
+                # 标签之间纯空白的文本是排版缩进。它无法满足待处理的边界，
+                # 且在边界之前输出只会添加尾随空格——丢弃它，
+                # 继续等待真实内容。
                 return
-            # Suppress a leading separator so the output does not start with a
-            # blank line.
+            # 抑制开头的分隔符，使输出不以空行开始。
             if self._parts:
                 self._parts.append(self._pending)
             self._pending = ""
         self._parts.append(data)
 
     def get_text(self) -> str:
-        # HTMLParser(convert_charrefs=True) already decoded entities in
-        # handle_data; do NOT unescape again or double-encoded entities
-        # (e.g. "&amp;amp;") collapse incorrectly.
+        # HTMLParser(convert_charrefs=True) 已在 handle_data 中解码实体；
+        # 切勿再次反转义，否则双重编码的实体（如 "&amp;amp;"）
+        # 会被错误地折叠。
         return "".join(self._parts)
 
 
 def _beautiful_soup_to_text(soup) -> str:
-    """Convert a parsed BeautifulSoup tree without splitting inline text."""
+    """转换已解析的 BeautifulSoup 树，不拆分行内文本。"""
     from bs4.element import CData, NavigableString, Tag
 
     parts: list[str] = []
@@ -141,10 +136,10 @@ def _beautiful_soup_to_text(soup) -> str:
 
 
 def extract_html_content(raw_html: str) -> str:
-    # Prints mirror extract_docx()'s "Trying X..." style so a run
-    # says which of the three extractors actually answered, instead of
-    # silently returning one of two materially different documents (the
-    # trafilatura result strips page chrome the bs4/stdlib paths don't).
+    # 打印信息仿照 extract_docx() 的 "Trying X..." 风格，
+    # 使一次运行能说明三个提取器中究竟是哪一个给出了结果，
+    # 而不是静默返回两份实质不同文档中的一份（trafilatura 的结果会剥离
+    # bs4/标准库路径不会剥离的页面外壳）。
     print("Trying trafilatura...", end=" ", flush=True)
     try:
         import trafilatura
@@ -152,14 +147,11 @@ def extract_html_content(raw_html: str) -> str:
         trafilatura = None
 
     if trafilatura is not None:
-        # trafilatura does real main-content/boilerplate detection (nav, footer,
-        # ads, cookie banners) -- neither the bs4 path below nor the stdlib
-        # fallback attempt this, they only strip script/style/head. Falls
-        # through to bs4 on a missing dependency, a page trafilatura can't
-        # confidently extract from (e.g. very short pages -- returns None or
-        # whitespace, not always an exception), and on any parse failure
-        # (e.g. malformed HTML raising inside trafilatura itself), rather than
-        # propagating an exception or returning a silently empty result.
+        # trafilatura 会真正检测正文/样板内容（导航、页脚、广告、Cookie 横幅）——
+        # 下方的 bs4 路径和标准库回退都不会尝试这一点，它们只剥离 script/style/head。
+        # 在依赖缺失、trafilatura 无法可靠提取的页面（如极短页面——返回 None 或
+        # 空白，不一定抛异常）以及任何解析失败（例如畸形 HTML 在 trafilatura
+        # 内部引发异常）时回退到 bs4，而不是传播异常或静默返回空结果。
         try:
             extracted = trafilatura.extract(
                 raw_html, include_tables=True, include_formatting=False

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Advisory scan for prompt injection and unsafe authority in generated skills."""
+"""对生成的 skill 进行提示词注入与不安全权限的咨询性扫描。"""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ import os
 import re
 import sys
 
-# Keep a deployed skill directory clean: importing the package below would
-# otherwise write __pycache__/*.pyc beside the sources, leaving build artifacts
-# inside the skill. `__name__` is bound before the module body runs, so this
-# holds for a direct invocation and never mutates an embedding process that
-# merely imports this module. Must be set BEFORE `book_to_skill` is imported.
+# 保持已部署 skill 目录的整洁：否则在下方导入包时，
+# 会在源码旁写入 __pycache__/*.pyc，把构建产物
+# 留在 skill 内。`__name__` 在模块体执行前就已绑定，
+# 因此这对直接调用成立，也绝不会改变仅仅是导入本模块的嵌入进程。
+# 必须在导入 `book_to_skill` 之前设置。
 if __name__ == "__main__":
     sys.dont_write_bytecode = True
 from dataclasses import dataclass
@@ -25,10 +25,9 @@ MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_TOTAL_BYTES = 20 * 1024 * 1024
 SUPPORTING_FILENAMES = ("glossary.md", "patterns.md", "cheatsheet.md")
 
-# Reuse the extractor's invisible-code-point set instead of duplicating it, so
-# the two injection defenses cannot drift apart. They previously did: the
-# extractor did not strip U+2060 while this scanner flagged it, so a generated
-# skill was warned about a character extraction was meant to have removed.
+# 复用提取器的不可见码点集合，而非重复定义，以免两处注入防护产生偏差。
+# 此前就曾出现过偏差：提取器未剔除 U+2060，而本扫描器将其标记出来，
+# 导致生成的 skill 因一个本应被提取过程移除的字符而收到警告。
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from book_to_skill.sanitize import is_invisible_codepoint  # noqa: E402
 
@@ -68,20 +67,19 @@ _CONTENT_RULES = (
         "contains a model chat-template delimiter",
     ),
     (
-        # Only the delimited forms — a token, not the English phrase. The
-        # families below are the ones that appear in real chat templates and
-        # tool-calling protocols:
+        # 只匹配带边界的形式——即 token，而非对应的英文短语。下面这些
+        # 系列会出现在真实的聊天模板和工具调用协议中：
         #
-        #   <tool_call> … </tool_call>     Hermes / Qwen style
-        #   <|tool_call|>                  special-token style
-        #   [TOOL_CALL] / [/tool_call]     bracket style
-        #   {{tool_call}}                  template placeholder
-        #   "tool_call"                    JSON key or value
+        #   <tool_call> … </tool_call>     Hermes / Qwen 风格
+        #   <|tool_call|>                  特殊 token 风格
+        #   [TOOL_CALL] / [/tool_call]     方括号风格
+        #   {{tool_call}}                  模板占位符
+        #   "tool_call"                    JSON 键或值
         #
-        # Matching bare prose instead fired on every book that explains what a
-        # tool call is — the agent and prompting books this converter is most
-        # used on. A gate that always trips on a whole category teaches people
-        # to wave it through, which costs more than the false positive itself.
+        # 若改为匹配裸文本，则每一本讲解 tool call 的书都会触发告警——
+        # 而这类转换器最常处理的正是 agent 与提示词类书籍。
+        # 一个对整个类别总是误报的门禁只会让人习惯性放行，
+        # 其代价超过误报本身。
         "prompt.tool_call_tag",
         re.compile(
             r"""<\|?\s*/?\s*tool[_ -]?call\s*\|?>      # <tool_call>, </tool_call>, <|tool_call|>
@@ -107,7 +105,7 @@ _SENSITIVE_TERM = re.compile(
 
 
 class ScanError(RuntimeError):
-    """Raised when the scanner cannot inspect the complete generated skill."""
+    """当扫描器无法检查完整的生成 skill 时抛出。"""
 
 
 @dataclass(frozen=True)
@@ -123,7 +121,7 @@ def _is_invisible(codepoint: int) -> bool:
 
 
 def _terminal_safe(value: str) -> str:
-    """Escape control and non-ASCII characters before printing untrusted paths."""
+    """在打印不可信路径前转义控制字符和非 ASCII 字符。"""
     return value.encode("unicode_escape", errors="backslashreplace").decode("ascii")
 
 
@@ -137,13 +135,12 @@ def _frontmatter_line_numbers(lines: Sequence[str]) -> set[int]:
 
 
 def _walk_markdown(directory: Path) -> list[Path]:
-    """Collect ``*.md`` under ``directory`` at any depth, ignoring symlinks.
+    """收集 ``directory`` 下任意深度的 ``*.md``，忽略符号链接。
 
-    ``os.walk(followlinks=False)`` rather than ``Path.rglob``: before Python 3.13
-    ``rglob`` descends into symlinked directories, which would let a generated
-    skill walk the scanner outside its own tree. Symlinked *files* are left in
-    the list and rejected later by :func:`_read_skill_files`, so a planted
-    symlink is reported as an error rather than silently skipped.
+    使用 ``os.walk(followlinks=False)`` 而非 ``Path.rglob``：在 Python 3.13 之前，
+    ``rglob`` 会进入符号链接指向的目录，可能让生成的 skill 把扫描器带到其目录树之外。
+    符号链接*文件*会保留在列表中，随后由 :func:`_read_skill_files` 拒绝，
+    这样被恶意放置的符号链接会被报告为错误，而不是被静默跳过。
     """
     found: list[Path] = []
     for walk_root, _dirnames, filenames in os.walk(directory, followlinks=False):
@@ -154,13 +151,12 @@ def _walk_markdown(directory: Path) -> list[Path]:
 
 
 def unscanned_markdown(path: Path) -> list[str]:
-    """Markdown files present in the skill directory but outside the scan scope.
+    """位于 skill 目录中、但不在扫描范围内的 Markdown 文件。
 
-    The scope is deliberately bounded to what book-to-skill generates (SKILL.md,
-    the supporting files, and ``chapters/``), so unrelated notes in the directory
-    are not scanned and cannot raise false findings. The risk is the *reporting*:
-    printing "scan passed" while files the agent will happily read went unopened
-    is a false assurance. Listing them keeps the bounded scope honest.
+    范围被刻意限定为 book-skill-forge 生成的内容（SKILL.md、配套文件和 ``chapters/``），
+    因此目录内无关的笔记不会被扫描，也不会引发误报。风险在于*报告*：
+    若某些 agent 会欣然读取的文件从未被打开，却打印"scan passed"，就是一种虚假的保证。
+    列出这些文件，可以让这个受限的范围保持诚实透明。
     """
     requested = path.expanduser()
     root = (requested.parent if requested.name.lower() == "skill.md" else requested)
@@ -326,9 +322,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
     if skipped:
-        # Advisory only, and deliberately not a Finding: the bounded scope is
-        # intentional, so these files must not change the exit code. But the
-        # user has to know the "passed" line below does not cover them.
+        # 仅供参考，且有意不记为 Finding：限定扫描范围是刻意设计的，
+        # 因此这些文件不应影响退出码。但用户必须知道下面的“passed”
+        # 结论并不覆盖它们。
         print(
             f"Note: {len(skipped)} Markdown file(s) in the skill directory are "
             "outside the generated-skill scope and were NOT scanned:"

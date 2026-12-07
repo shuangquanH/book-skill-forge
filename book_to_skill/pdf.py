@@ -11,68 +11,58 @@ from book_to_skill.sanitize import sanitize_extracted_text
 
 _PART_HEADER = re.compile(r"^part\s+(?:\d+|[ivxlcdm]+)\b", re.IGNORECASE)
 
-# A bare page number sitting alone on a line: Arabic, or a Roman numeral of the
-# kind used to number front matter.
+# 单独成行的裸页码：阿拉伯数字，或用于前言页码编号的那种罗马数字。
 #
-# The Roman branch spells out the SHAPE of a canonical numeral instead of
-# listing the letters one may contain. `[ivxlcdm]{1,7}` matched any short word
-# built from those letters, so "MIX", "CIVIL", "DIM", "MILD" and "VIVID" were
-# all silently deleted whenever they landed on a page's first or last non-blank
-# line — a one-word line is exactly what a part title or a display heading looks
-# like. Deleting real text is a worse failure than leaving a stray numeral, so
-# the pattern is now exact.
+# 罗马数字分支直接描述规范数字的"形状"，而非列出可能出现的字母。
+# `[ivxlcdm]{1,7}` 会匹配由这些字母构成的任意短词，因此 "MIX"、"CIVIL"、
+# "DIM"、"MILD" 和 "VIVID" 一旦落在页面首个或最后一个非空行上就会被静默删除——
+# 单词成行恰恰是篇名或醒目标题的样子。删除真实文本比残留一个数字更糟，
+# 所以现在采用精确模式。
 #
-# The range is 1-99, which is what front matter uses; "c"/"d"/"m" therefore no
-# longer match on their own, so a lone "C" or "M" line is now kept as text.
-# `(?=[ivxl])` is the non-empty guard: both groups are individually optional, so
-# without it the pattern would match a blank line.
+# 范围是 1-99，这正是前言所用的范围；因此 "c"/"d"/"m" 不再单独匹配，
+# 孤立的 "C" 或 "M" 行现在会作为文本保留。
+# `(?=[ivxl])` 是非空守卫：两个分组各自都是可选的，
+# 没有它该模式会匹配空行。
 _ROMAN_1_99 = r"(?=[ivxl])(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})"
 _PDF_PAGE_NUM = re.compile(rf"^\s*(?:\d{{1,4}}|{_ROMAN_1_99})\s*$", re.IGNORECASE)
 _PDF_HYPHEN_WRAP = re.compile(r"(\w)-\n(\w)")
-# A text-layer token with two decimal points can be two table cells whose
-# visual spacing was lost. It can also be legitimate notation: flag it, never
-# insert a guessed separator or alter the source text.
+# 文本层中带两个小数点的标记可能是丢失了可视间距的两个表格单元格。
+# 它也可能是合法记法：只做标记，绝不插入猜测的分隔符或改动源文本。
 _POSSIBLE_JOINED_DECIMALS = re.compile(r"(?<![\w.])\d+\.\d+\.\d+(?![\w.])")
 
 
 def clean_pdftotext(text: str) -> str:
-    """Clean pdftotext '-layout' output (pages are form-feed delimited): drop
-    repeated running headers/footers and edge page numbers, and join words split
-    across a line by a hyphen."""
+    """清理 pdftotext '-layout' 的输出（以换页符分隔页面）：丢弃
+    重复的页眉/页脚和边缘页码，并拼接被连字符拆到两行的单词。"""
     pages = text.split("\f")
     if len(pages) >= 3:
-        # A top/bottom line repeated on > half the pages is boilerplate.
+        # 在超过半数页面上重复出现的首行/末行属于样板内容。
         edge = Counter()
         for p in pages:
             nb = [ln.strip() for ln in p.splitlines() if ln.strip()]
             if nb:
                 edge[nb[0]] += 1
-                # On a single-line page the first and last line are the same
-                # line. Counting it twice would let one page cast two votes
-                # toward the "more than half the pages" threshold below, so a
-                # part-divider page occurring twice in four pages would reach 4
-                # votes instead of 2 and be stripped as boilerplate.
+                # 在单行页面上，首行与末行是同一行。重复计数会让一页
+                # 在下方"超过半数页面"的阈值中投出两票，于是四页中出现两次的
+                # 篇分隔页会得到 4 票而非 2 票，从而被当作样板内容剥离。
                 if len(nb) > 1:
                     edge[nb[-1]] += 1
         boiler = {ln for ln, c in edge.items() if c > len(pages) / 2}
-        # #113 keeps a genuine heading identical to the running header by
-        # stripping page edges only, which works because that heading sits
-        # mid-page. A chapter opening does not: it sits at the TOP of a page,
-        # exactly where the header is. So a long chapter whose title is the
-        # running header has every copy at an edge, lands in `boiler`, and the
-        # genuine opening is deleted with the headers -- the chapter then
-        # vanishes from detect_structure() with nothing logged.
+        # #113 仅剥离页面边缘，从而保留与页眉完全相同的真实标题，
+        # 这之所以奏效，是因为该标题位于页面中部。章节开篇则不然：
+        # 它位于页面顶部，恰是页眉所在之处。因此当长章节的标题就是页眉时，
+        # 每一份副本都在边缘，都会落入 `boiler`，真正的开篇便随页眉一同被删除——
+        # 该章节随后从 detect_structure() 中消失，且没有任何日志。
         #
-        # Keep the first edge occurrence of a boilerplate line that carries a
-        # number and drop the rest: the first is the opening, the rest are
-        # headers. A number is the signal because an unnumbered running header
-        # ("DESIGNING SYSTEMS", "O'Reilly Media") has none, so those keep their
-        # existing full removal. str.isdigit() is used rather than ASCII-only
-        # matching so Devanagari, Bengali and the other non-ASCII chapter
-        # numerals this extractor supports count too.
-        # ponytail: a numbered running header ("Section 3.2", "Smith 2019")
-        # leaves one copy behind; reuse the extractor's own _chapter_number if
-        # that bites, once it can be imported without an import cycle.
+        # 对带数字的样板行保留边缘处的首次出现，其余丢弃：
+        # 首次是开篇，其余是页眉。数字是判断信号，因为无编号的页眉
+        # （"DESIGNING SYSTEMS"、"O'Reilly Media"）没有数字，
+        # 因此这些页眉仍按原有逻辑全部移除。使用 str.isdigit() 而非仅 ASCII
+        # 匹配，是为了让本提取器支持的天城文、孟加拉文等其他非 ASCII
+        # 章节数字也计入其中。
+        # ponytail：带编号的页眉（"Section 3.2"、"Smith 2019"）
+        # 会残留一份副本；若此问题显现，可复用提取器自身的 _chapter_number，
+        # 前提是无循环导入地引入它。
         numbered_boiler = {
             ln for ln in boiler if any(ch.isdigit() for ch in ln)
         }
@@ -84,12 +74,10 @@ def clean_pdftotext(text: str) -> str:
             first = nb_idx[0] if nb_idx else None
             last = nb_idx[-1] if nb_idx else None
             for i, ln in enumerate(lines):
-                # Running headers/footers and page numbers only ever occur at a
-                # page edge -- which is also the only place `boiler` is
-                # collected from. Removing a boilerplate string from every line
-                # meant that when a running header repeated the section title
-                # (common typesetting), the genuine mid-page heading was deleted
-                # along with the headers.
+                # 页眉/页脚与页码只出现在页面边缘——这也正是 `boiler`
+                # 唯一的采集位置。从每一行中移除样板字符串，
+                # 意味着当页眉重复章节标题时（常见排版），
+                # 页面中部的真实标题会随页眉一同被删除。
                 if i in (first, last):
                     s = ln.strip()
                     if s in numbered_boiler and s not in seen_numbered:
@@ -100,8 +88,8 @@ def clean_pdftotext(text: str) -> str:
         text = "\n".join(kept)
     else:
         text = text.replace("\f", "\n")
-    # ponytail: naive dehyphenation; may join a genuinely-hyphenated wrapped
-    # compound ("well-\nknown" -> "wellknown"). Dictionary-aware split if it bites.
+    # ponytail：朴素的连字符还原；可能把真正带连字符的跨行复合词
+    # （"well-\nknown" -> "wellknown"）接在一起。若出现问题，可改用基于词典的拆分。
     return _PDF_HYPHEN_WRAP.sub(r"\1\2", text)
 
 
@@ -123,11 +111,11 @@ def extract_with_pdftotext(pdf_path: str) -> str | None:
 
 
 def looks_image_only(pdf_path: str, pages: int = 5) -> bool:
-    """Best-effort preflight for a PDF with no extractable text.
+    """对无可提取文本的 PDF 做尽力而为的预检。
 
-    The initial sample is cheap. A textless prefix does not establish that a
-    longer document is image-only, so check the remaining pages before stopping.
-    Unknown counts and failed probes defer to the normal extraction chain.
+    初始采样成本低。开头无文本并不能证明更长的文档就是纯图像的，
+    因此在下结论前先检查其余页面。
+    页数未知或探测失败时，交回常规提取链处理。
     """
     if not shutil.which("pdftotext"):
         return False
@@ -155,15 +143,13 @@ def looks_image_only(pdf_path: str, pages: int = 5) -> bool:
 
 
 def count_pdf_images(pdf_path: str) -> int | None:
-    """Count distinct embedded images (``pdfimages -list``); text extraction
-    reads none of them.
+    """统计不同的嵌入图像（``pdfimages -list``）；文本提取不会读取其中任何一张。
 
-    An image object drawn on many pages (a logo) counts once. Inline images have
-    no object id, so each occurrence counts. Stencil images (1-bit
-    ``/ImageMask`` images, common for bilevel scans) count; ``mask`` and
-    ``smask`` rows belong to another image and do not. Returns None when
-    pdfimages is missing or fails, so the count stays unknown rather than
-    reading as zero."""
+    在多页上绘制的同一图像对象（如徽标）只计一次。内联图像没有对象 id，
+    因此每次出现都计数。模板图像（1 位 ``/ImageMask`` 图像，常见于双色扫描）
+    计入；``mask`` 与 ``smask`` 行属于另一图像，不计入。
+    当 pdfimages 缺失或失败时返回 None，使计数保持未知，
+    而不会被误读为零。"""
     if not shutil.which("pdfimages"):
         return None
     try:
@@ -179,8 +165,8 @@ def count_pdf_images(pdf_path: str) -> int | None:
         return None
     objects = set()
     inline = 0
-    # Two header lines, then: page num type width height color comp bpc enc
-    # interp object-id generation ...; inline images print "[inline]" as the id.
+    # 两行表头之后依次为：页码 类型 宽 高 颜色 分量 bpc 编码
+    # 插值 对象-id 代次 ...；内联图像将 "[inline]" 打印为 id。
     for line in result.stdout.splitlines()[2:]:
         fields = line.split()
         if len(fields) < 11 or fields[2] not in ("image", "stencil"):
@@ -203,8 +189,8 @@ def extract_with_pypdf(pdf_path: str) -> str | None:
                     text_parts.append(page.extract_text() or "")
                 except Exception:
                     text_parts.append("")
-        # Join pages with a form feed so clean_pdftotext can strip repeated
-        # per-page headers/footers, not just dehyphenate.
+        # 用换页符连接各页，使 clean_pdftotext 不仅能还原连字符，
+        # 还能剥离各页重复的页眉/页脚。
         return clean_pdftotext("\f".join(text_parts))
     except ImportError:
         return None
@@ -214,12 +200,11 @@ def extract_with_pypdf(pdf_path: str) -> str | None:
 
 
 def extract_pypdf_page_records(pdf_path: str) -> list[dict] | None:
-    """Extract physical pages independently for optional evidence citation.
+    """独立提取物理页面，用于可选的证据引用。
 
-    This is intentionally separate from ``extract_with_pypdf``: the latter's
-    cross-page cleanup and its returned full text remain byte-for-byte stable.
-    Text-layer ordering is not a verified table layout or an offset into
-    ``full_text.txt``.
+    此处有意与 ``extract_with_pypdf`` 分开：后者的跨页清理及其返回的全文本
+    保持逐字节稳定。文本层的顺序既不是经过验证的表格布局，
+    也不是 ``full_text.txt`` 中的偏移量。
     """
     try:
         import pypdf
@@ -260,10 +245,9 @@ def extract_pypdf_page_records(pdf_path: str) -> list[dict] | None:
 
 
 def pdf_outline_titles(pdf_path: str) -> list[str]:
-    """Top-level titles from the PDF's embedded outline (bookmarks), or [] when
-    there is none or pypdf is unavailable. A top-level entry with children that
-    is a "Part" is replaced by its children, so "Part I > Chapter 1..7" yields
-    the chapters, not the parts."""
+    """从 PDF 内嵌大纲（书签）中提取顶层标题；若无大纲或 pypdf 不可用则返回 []。
+    带子项且为 "Part" 的顶层条目会被其子项替换，
+    因此 "Part I > Chapter 1..7" 产出的是各章节而非各篇。"""
     try:
         import pypdf
         reader = pypdf.PdfReader(pdf_path)
@@ -273,7 +257,7 @@ def pdf_outline_titles(pdf_path: str) -> list[str]:
     titles = []
     for index, item in enumerate(outline):
         if isinstance(item, list):
-            continue  # children of the preceding entry
+            continue  # 前一条目的子项
         title = (getattr(item, "title", "") or "").strip()
         children = outline[index + 1] if index + 1 < len(outline) else None
         if _PART_HEADER.match(title) and isinstance(children, list):
@@ -286,7 +270,7 @@ def pdf_outline_titles(pdf_path: str) -> list[str]:
 
 
 def pdf_outline_all_titles(pdf_path: str) -> list[str]:
-    """Every bookmark title from the PDF outline, in document order."""
+    """按文档顺序返回 PDF 大纲中的所有书签标题。"""
     try:
         import pypdf
         reader = pypdf.PdfReader(pdf_path)
@@ -320,7 +304,7 @@ def pdf_outline_all_titles(pdf_path: str) -> list[str]:
 def extract_with_pdfminer(pdf_path: str) -> str | None:
     try:
         from pdfminer.high_level import extract_text
-        text = extract_text(pdf_path)  # already form-feed delimited per page
+        text = extract_text(pdf_path)  # 已按页以换页符分隔
         return clean_pdftotext(text) if text else text
     except ImportError:
         return None
@@ -330,7 +314,7 @@ def extract_with_pdfminer(pdf_path: str) -> str | None:
 
 
 def extract_with_docling(pdf_path: str) -> str | None:
-    """Layout-aware extraction using Docling. Best for technical books with tables and code."""
+    """使用 Docling 进行感知布局的提取。最适合含表格与代码的技术类图书。"""
     try:
         from docling.document_converter import DocumentConverter
         from docling.datamodel.pipeline_options import PdfPipelineOptions
@@ -353,8 +337,8 @@ def extract_with_docling(pdf_path: str) -> str | None:
 
 
 def count_pages(pdf_path: str) -> int:
-    """Return the number of pages in a PDF using progressively safer fallbacks."""
-    # Try pdfinfo first.
+    """使用逐级更安全的回退方案返回 PDF 的页数。"""
+    # 先尝试 pdfinfo。
     if shutil.which("pdfinfo"):
         try:
             pdf_path = os.path.abspath(pdf_path)
@@ -369,10 +353,10 @@ def count_pages(pdf_path: str) -> int:
                 if line.startswith("Pages:"):
                     return int(line.split(":")[1].strip())
         except Exception:
-            # Optional pdfinfo lookup failed or returned non-numeric output; fall through to Python fallbacks.
+            # 可选的 pdfinfo 查询失败或返回非数字输出；继续尝试 Python 回退方案。
             pass
 
-    # Fallback: count pages with pypdf.
+    # 回退：用 pypdf 统计页数。
     try:
         import pypdf
 
@@ -381,9 +365,8 @@ def count_pages(pdf_path: str) -> int:
     except Exception:
         pass
 
-    # Final fallback: pdfminer.extract_text() preserves page boundaries
-    # using form-feed characters, so the number of pages can be derived
-    # without requiring a separate PDF page-counting dependency.
+    # 最终回退：pdfminer.extract_text() 用换页符保留页面边界，
+    # 因此无需额外的 PDF 页数统计依赖即可推导出页数。
     try:
         from pdfminer.high_level import extract_text
 
@@ -391,7 +374,7 @@ def count_pages(pdf_path: str) -> int:
         if text:
             return text.count("\f") + (0 if text.endswith("\f") else 1)
     except Exception:
-        # All page-counting methods are best-effort; preserve the historical 0 result.
+        # 所有页数统计方法都是尽力而为；保留历史上返回 0 的行为。
         pass
 
     return 0

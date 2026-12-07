@@ -1,4 +1,4 @@
-"""Offline coverage reporting for incremental MCP reading sessions (Contract D)."""
+"""为增量 MCP 阅读会话生成离线覆盖率报告（Contract D）。"""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ __all__ = [
 
 
 def _clean_text(value: Any) -> str:
-    """Normalize arbitrary scalar metadata into single-line sanitized text."""
+    """将任意标量元数据规范化为单行净化文本。"""
     if value is None or isinstance(value, bool):
         return ""
     sanitized, _ = sanitize_extracted_text(str(value))
@@ -34,13 +34,13 @@ def _clean_text(value: Any) -> str:
 
 
 def _clean_optional_text(value: Any) -> str | None:
-    """Return normalized text or None when empty."""
+    """返回规范化文本；为空时返回 None。"""
     cleaned = _clean_text(value)
     return cleaned if cleaned else None
 
 
 def _non_negative_int(value: Any, default: int = 0) -> int:
-    """Coerce an integer value safely without accepting booleans."""
+    """安全地强制转换为整数值，不接受布尔值。"""
     if isinstance(value, bool):
         return default
     if isinstance(value, int) and value >= 0:
@@ -56,7 +56,7 @@ def _section_ref(
     status: str,
     reason: str | None,
 ) -> dict[str, Any]:
-    """Build a prose-free section reference entry for missing/truncated lists."""
+    """为缺失/截断列表构建不含正文的章节引用条目。"""
     return {
         "index": index,
         "section_id": section_id,
@@ -73,7 +73,7 @@ def _format_section_label(section_id: str, title: str) -> str:
 
 
 def build_coverage_report(session: dict[str, Any]) -> dict[str, Any]:
-    """Compute a deterministic Contract D coverage report from a Contract C session dict."""
+    """从 Contract C 会话字典计算确定性的 Contract D 覆盖率报告。"""
     if not isinstance(session, dict):
         raise ValueError(f"session must be a dict, got {type(session).__name__}")
 
@@ -176,7 +176,7 @@ def build_coverage_report(session: dict[str, Any]) -> dict[str, Any]:
                 )
             continue
 
-        # Handles "incomplete", "pending", "in_progress", or any non-terminal status.
+        # 处理 "incomplete"、"pending"、"in_progress" 或任何非终态状态。
         chapters_incomplete += 1
         is_missing = (status == "pending") or (chunks_read == 0 and not truncated)
 
@@ -266,7 +266,7 @@ def _format_section_item(entry: Any) -> str:
 
 
 def format_coverage_summary(report: dict[str, Any]) -> str:
-    """Render a concise coverage summary block for Step 10 and SKILL.md Scope & Limits."""
+    """为第 10 步及 SKILL.md 的“范围与限制”生成简洁的覆盖率摘要块。"""
     if not isinstance(report, dict):
         raise ValueError(f"report must be a dict, got {type(report).__name__}")
 
